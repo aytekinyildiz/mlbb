@@ -551,31 +551,90 @@ $("go").onclick=()=>{
 // --- ekran metnini çöz
 function norm(s){return s.toLowerCase().replace(/ı/g,"i").replace(/İ/g,"i").replace(/ş/g,"s")
   .replace(/ğ/g,"g").replace(/ü/g,"u").replace(/ö/g,"o").replace(/ç/g,"c");}
-function parseText(raw){
-  const msg=$("ocrmsg"), nick=norm($("nick").value.trim());
-  if(!raw || !raw.trim()){msg.className="bad";msg.textContent="Metin boş geldi.";return;}
-  const text=norm(raw),hits=[];
-  HEROES.forEach(h=>{const k=norm(h.n);let i=text.indexOf(k);while(i!==-1){hits.push({h,i});i=text.indexOf(k,i+1);}});
-  hits.sort((a,b)=>a.i-b.i);
-  if(hits.length<2){msg.className="bad";msg.textContent="Kahraman ismi bulamadım. Yükleme ekranının tamamı görünüyor mu?";return;}
-  const nickAt=nick?text.indexOf(nick):-1;
-  let cut=text.indexOf("ipucu"); if(cut===-1)cut=hits[Math.floor(hits.length/2)].i;
-  let enemy,mine;
-  if(nickAt!==-1){const top=nickAt<cut;enemy=hits.filter(x=>top?x.i>cut:x.i<cut);mine=hits.filter(x=>top?x.i<cut:x.i>cut);}
-  else {enemy=hits.filter(x=>x.i>cut);mine=hits.filter(x=>x.i<cut);}
-  if(nickAt!==-1){const b=mine.filter(x=>x.i<nickAt); if(b.length) me=b[b.length-1].h;}
-  const u=[],ss=new Set();
-  enemy.forEach(x=>{if(!ss.has(x.h.n)){ss.add(x.h.n);u.push(x.h);}});
-  if(!u.length){msg.className="bad";msg.textContent="Rakip taraf ayrıştırılamadı. Adını doğru yazdın mı?";return;}
-  picked=u.slice(0,5);setMe();slots();render();sync();
+function slug(s){return norm(s).replace(/[^a-z0-9]/g,"");}
+// OCR'ın sık karıştırdığı biçimleri tek biçime indir
+function can(s){return s.replace(/0/g,"o").replace(/1/g,"i").replace(/5/g,"s").replace(/8/g,"b").replace(/vv/g,"w").replace(/rn/g,"m");}
+const HSLUG=HEROES.map(h=>({h,s:slug(h.n),c:can(slug(h.n))}));
+// harf toleransı: 4 harfe kadar tam eşleşme, 5-7 harf 1, 8+ harf 2
+function tolOf(n){return n<=4?0:(n<=7?1:2);}
+function lev(a,b,max){
+  if(Math.abs(a.length-b.length)>max) return max+1;
+  const m=a.length,n=b.length;let prev=[],cur=[];
+  for(let j=0;j<=n;j++) prev[j]=j;
+  for(let i=1;i<=m;i++){cur[0]=i;let best=i;
+    for(let j=1;j<=n;j++){cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));if(cur[j]<best)best=cur[j];}
+    if(best>max) return max+1;
+    const t=prev;prev=cur;cur=t;}
+  return prev[n];
+}
+function heroOf(tok){
+  const s=slug(tok); if(s.length<3) return null; const sc=can(s);
+  for(const x of HSLUG) if(x.s===s) return x.h;
+  for(const x of HSLUG) if(x.c===sc) return x.h;
+  let best=null,bd=99;
+  for(const x of HSLUG){const t=tolOf(x.s.length); if(!t) continue;
+    const d=Math.min(lev(s,x.s,t),lev(sc,x.c,t)); if(d<=t&&d<bd){bd=d;best=x.h;}}
+  return best;
+}
+// kelimeleri konumlarıyla oku: satırı değil, sütunu esas al
+function readWords(words,nickRaw,ytol){
+  ytol=ytol||0;
+  const nick=slug(nickRaw||"");
+  let nw=null;
+  if(nick.length>=3){let bd=99;const t=tolOf(nick.length);
+    for(const w of words){const s=slug(w.t); if(!s) continue;
+      const d=(s===nick)?0:lev(s,nick,t); if(d<=t&&d<bd){bd=d;nw=w;}}}
+  const hits=[];
+  for(let i=0;i<words.length;i++){
+    if(nw&&words[i]===nw) continue;
+    let h=heroOf(words[i].t),w=words[i];
+    if(!h&&i+1<words.length&&Math.abs(words[i+1].y-words[i].y)<=ytol){
+      const h2=heroOf(words[i].t+words[i+1].t);
+      if(h2){h=h2;w={x:(words[i].x+words[i+1].x)/2,y:words[i].y};i++;}}
+    if(h) hits.push({h,x:w.x,y:w.y});
+  }
+  if(hits.length<2) return {err:"Kahraman ismi bulamadım. Yükleme ekranının tamamı görünüyor mu?"};
+  // iki takımı en büyük boşluktan ayır: önce dikey, olmazsa yatay
+  const cut=k=>{const vs=hits.map(p=>p[k]).slice().sort((a,b)=>a-b);let g=-1,s=null;
+    for(let i=1;i<vs.length;i++){const d=vs[i]-vs[i-1]; if(d>g){g=d;s=(vs[i]+vs[i-1])/2;}}
+    if(s===null) return null;
+    const a=hits.filter(p=>p[k]<s),b=hits.filter(p=>p[k]>=s);
+    return (a.length&&b.length)?{a:a,b:b,s:s,k:k}:null;};
+  const sp=cut("y")||cut("x");
+  let mine,enemy,varsayim=false;
+  if(!sp){ enemy=hits; mine=[]; varsayim=true; }
+  else if(nw){ const mineFirst=nw[sp.k]<sp.s; mine=mineFirst?sp.a:sp.b; enemy=mineFirst?sp.b:sp.a; }
+  else { mine=sp.b; enemy=sp.a; varsayim=true; }   // adı yoksa: kendi takımın altta
+  // kendi kahramanın = takma adınla aynı sütundaki kahraman
+  let meH=null;
+  if(nw&&mine.length){let bd=Infinity;
+    for(const p of mine){const d=Math.abs(p.x-nw.x); if(d<bd){bd=d;meH=p.h;}}}
+  const seen=new Set(),en=[];
+  enemy.slice().sort((a,b)=>(a.y-b.y)||(a.x-b.x)).forEach(p=>{if(!seen.has(p.h.n)){seen.add(p.h.n);en.push(p.h);}});
+  return {me:meH,enemy:en.slice(0,5),varsayim:varsayim,nickFound:!!nw};
+}
+function applyRead(res,raw){
+  const msg=$("ocrmsg");
+  if(res.err){msg.className="bad";msg.textContent=res.err;return;}
+  if(!res.enemy.length){msg.className="bad";msg.textContent="Rakip taraf ayrıştırılamadı. Oyundaki adını yazıp tekrar dene.";return;}
+  if(res.me) me=res.me;
+  picked=res.enemy;setMe();slots();render();sync();
   msg.className="ok";
-  let t=(me?"Sen: <b>"+me.n+"</b> · ":"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+picked.map(h=>h.n).join(", ")+"</b>";
-  if(picked.length<5) t+=' <span style="color:var(--blood)">— sadece '+picked.length+' rakip okundu, eksiği aşağıdan elle ekle.</span>';
+  let t=(res.me?"Sen: <b>"+res.me.n+"</b> · ":"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+res.enemy.map(h=>h.n).join(", ")+"</b>";
+  if(res.enemy.length<5) t+=' <span style="color:var(--blood)">— sadece '+res.enemy.length+' rakip okundu, eksiği aşağıdan elle ekle.</span>';
+  if(!res.nickFound) t+=' <span style="color:var(--blood)">— adını bulamadım, alt sırayı kendi takımın saydım; yanlışsa "Oyundaki adın" kutusunu doldur.</span>';
   t+=' <a href="#" id="showraw" style="color:var(--muted)">okunan metni göster</a>';
   msg.innerHTML=t;
   const sr=$("showraw");
   if(sr) sr.onclick=e=>{e.preventDefault();$("manual").open=true;$("ocr").value=raw;};
   if(me) $("go").click();
+}
+function parseText(raw){
+  const msg=$("ocrmsg");
+  if(!raw||!raw.trim()){msg.className="bad";msg.textContent="Metin boş geldi.";return;}
+  const words=[];
+  raw.split(/\r?\n/).forEach((ln,li)=>{const re=/\S+/g;let m;const L=Math.max(1,ln.length);while((m=re.exec(ln)))words.push({t:m[0],x:m.index/L,y:li});});
+  applyRead(readWords(words,$("nick").value.trim(),0),raw);
 }
 $("parse").onclick=()=>parseText($("ocr").value);
 $("clip").onclick=async()=>{
@@ -593,15 +652,42 @@ function loadTS(){
   });
   return TS;
 }
+// OCR kelimelerini kutu koordinatlarıyla topla (sürüm farklarına dayanıklı)
+function wordsFromOCR(d){
+  const out=[];
+  const push=w=>{const b=w&&w.bbox; if(!b||!w.text||!w.text.trim()) return;
+    out.push({t:w.text,x:(b.x0+b.x1)/2,y:(b.y0+b.y1)/2});};
+  if(d.words&&d.words.length) d.words.forEach(push);
+  else if(d.blocks) d.blocks.forEach(bl=>(bl.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>(l.words||[]).forEach(push))));
+  return out;
+}
+// küçük yazıyı büyüterek OCR isabetini arttır
+async function prepImage(f){
+  try{
+    const bmp=await createImageBitmap(f);
+    const target=Math.min(3200,Math.max(bmp.width,2400));
+    if(target<=bmp.width) return f;
+    const s=target/bmp.width;
+    const c=document.createElement("canvas");
+    c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
+    const g=c.getContext("2d"); g.imageSmoothingQuality="high";
+    g.drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||f),"image/png"));
+  }catch(e){ return f; }
+}
 $("shot").onchange=async e=>{
   const f=e.target.files&&e.target.files[0]; if(!f) return;
   const msg=$("ocrmsg"); msg.className=""; msg.style.color="var(--teal)";
   msg.textContent="Görüntü okunuyor, ilk seferde biraz uzun sürebilir…";
   try{
     await loadTS();
+    const img=await prepImage(f);
     const w=await Tesseract.createWorker("eng");
-    const r=await w.recognize(f); await w.terminate();
-    msg.style.color=""; parseText(r.data.text);
+    const r=await w.recognize(img); await w.terminate();
+    msg.style.color="";
+    const ws=wordsFromOCR(r.data);
+    if(ws.length>=4) applyRead(readWords(ws,$("nick").value.trim(),10),r.data.text);
+    else parseText(r.data.text);
   }catch(err){
     msg.style.color=""; msg.className="bad";
     msg.textContent="Görüntü okunamadı. İnternet bağlantını kontrol et veya metni elle yapıştır.";
