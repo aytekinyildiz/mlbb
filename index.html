@@ -529,11 +529,11 @@ function spellFor(a){
 }
 
 // --- Kısayol'a geri gönderme: sonucu tek metne indirip bildirim kısayoluna yolla
-let OTOMATIK=false;
+let OTOMATIK=false,TAHMIN=false;
 function bildirimAdi(){ try{ return new URLSearchParams(location.search).get("bildir")||""; }catch(e){ return ""; } }
 function bildirimUrl(t,ad){ return "shortcuts://run-shortcut?name="+encodeURIComponent(ad)+"&input=text&text="+encodeURIComponent(t); }
 function ozetMetni(bl){
-  return (me?me.n:"?")+" · "+picked.map(h=>h.n).join(", ")+"\n"+bl.map((it,i)=>(i+1)+". "+it.tr+" ("+it.when+")").join("\n");
+  return (me?me.n:"?")+(TAHMIN?" (tahmin — kontrol et)":"")+" · "+picked.map(h=>h.n).join(", ")+"\n"+bl.map((it,i)=>(i+1)+". "+it.tr+" ("+it.when+")").join("\n");
 }
 function ozetYaz(bl){
   const ad=bildirimAdi(), t=ozetMetni(bl);
@@ -585,14 +585,34 @@ function heroOf(tok){
     const d=Math.min(lev(s,x.s,t),lev(sc,x.c,t)); if(d<=t&&d<bd){bd=d;best=x.h;}}
   return best;
 }
+// Takma ad ekranda klan etiketi ya da bitişik simgeyle birlikte okunabiliyor
+// ("[TVR]ayteking", "ayteking*") ya da ikiye bölünebiliyor; belirtecin içinde de ara.
+function nickDist(s,nick,nickC,t){
+  if(s===nick) return 0;
+  const sc=can(s);
+  let d=Math.min(lev(s,nick,t),lev(sc,nickC,t));
+  if(d<=t) return d;
+  if(s.length>nick.length){
+    for(let L=Math.max(3,nick.length-t);L<=nick.length+t;L++)
+      for(let i=0;i+L<=s.length;i++){
+        const dd=Math.min(lev(s.substr(i,L),nick,t),lev(sc.substr(i,L),nickC,t));
+        if(dd<d) d=dd;
+        if(d===0) return 0;
+      }
+  }
+  return d;
+}
 // kelimeleri konumlarıyla oku: satırı değil, sütunu esas al
 function readWords(words,nickRaw,ytol){
   ytol=ytol||0;
-  const nick=slug(nickRaw||"");
+  const nick=slug(nickRaw||""),nickC=can(nick);
   let nw=null;
   if(nick.length>=3){let bd=99;const t=tolOf(nick.length);
-    for(const w of words){const s=slug(w.t); if(!s) continue;
-      const d=(s===nick)?0:lev(s,nick,t); if(d<=t&&d<bd){bd=d;nw=w;}}}
+    for(let i=0;i<words.length;i++){const s=slug(words[i].t); if(!s) continue;
+      let d=nickDist(s,nick,nickC,t);
+      if(d>t&&i+1<words.length&&Math.abs(words[i+1].y-words[i].y)<=ytol){
+        const d2=nickDist(slug(words[i].t+words[i+1].t),nick,nickC,t); if(d2<d) d=d2;}
+      if(d<=t&&d<bd){bd=d;nw=words[i];}}}
   const hits=[];
   for(let i=0;i<words.length;i++){
     if(nw&&words[i]===nw) continue;
@@ -603,6 +623,24 @@ function readWords(words,nickRaw,ytol){
     if(h) hits.push({h,x:w.x,y:w.y});
   }
   if(hits.length<2) return {err:"Kahraman ismi bulamadım. Yükleme ekranının tamamı görünüyor mu?"};
+  // Live Text ekranı satır satır döküyor: bir kahramanın hemen altındaki satır
+  // o slottaki oyuncunun adı oluyor. Satırları grupla ki eşleştirebilelim.
+  const rows=[];
+  words.slice().sort((a,b)=>(a.y-b.y)||(a.x-b.x)).forEach(w=>{
+    const r=rows[rows.length-1];
+    if(r&&Math.abs(w.y-r.y)<=ytol) r.w.push(w); else rows.push({y:w.y,w:[w]});});
+  const satirNo=y=>{for(let i=0;i<rows.length;i++) if(Math.abs(rows[i].y-y)<=ytol) return i; return -1;};
+  const nt=tolOf(nick.length);
+  // Bir satırda birden çok slot varsa (sütun düzeni) kahramanın hizasındaki
+  // kelimeye bakmak gerekiyor; yoksa satırdaki her ad her kahramana yapışıyor.
+  const yakin=(i,x,k)=>{const r=(i>=0&&i<rows.length)?rows[i].w.slice():[];
+    r.sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x)); return r.slice(0,k).map(o=>o.t).join("");};
+  hits.forEach(p=>{ const i0=satirNo(p.y);
+    // botun oyuncu adı kahramanınkiyle aynı olduğu için o satır da kahraman sanılıyor;
+    // hem kendi satırına hem alt satıra bak.
+    p.bot=slug(yakin(i0,p.x,2)).indexOf("bilgisayar")>=0||slug(yakin(i0+1,p.x,2)).indexOf("bilgisayar")>=0;
+    const ad=slug(yakin(i0+1,p.x,1));
+    p.ben=nick.length>=3&&ad.length>0&&!p.bot&&nickDist(ad,nick,nickC,nt)<=nt; });
   // iki takımı en büyük boşluktan ayır: önce dikey, olmazsa yatay
   const cut=k=>{const vs=hits.map(p=>p[k]).slice().sort((a,b)=>a-b);let g=-1,s=null;
     for(let i=1;i<vs.length;i++){const d=vs[i]-vs[i-1]; if(d>g){g=d;s=(vs[i]+vs[i-1])/2;}}
@@ -617,30 +655,45 @@ function readWords(words,nickRaw,ytol){
     break; } }
   if(!sp) sp=cut("y")||cut("x");
   let mine,enemy,varsayim=false;
+  const benHit=hits.filter(p=>p.ben)[0]||null;
   if(!sp){ enemy=hits; mine=[]; varsayim=true; }
+  else if(benHit){ const f=benHit[sp.k]<sp.s; mine=f?sp.a:sp.b; enemy=f?sp.b:sp.a; }
   else if(nw){ const mineFirst=nw[sp.k]<sp.s; mine=mineFirst?sp.a:sp.b; enemy=mineFirst?sp.b:sp.a; }
-  else { mine=sp.b; enemy=sp.a; varsayim=true; }   // adı yoksa: kendi takımın altta
-  // kendi kahramanın = takma adınla aynı sütundaki kahraman
+  else {
+    // Adım okunmadı. Bot maçlarında oyuncu satırında "[Bilgisayar]" yazıyor;
+    // tamamı bot olan taraf benim takımım olamaz.
+    const ab=sp.a.filter(p=>p.bot).length, bb=sp.b.filter(p=>p.bot).length;
+    if(bb===sp.b.length&&ab<sp.a.length){ mine=sp.a; enemy=sp.b; }
+    else if(ab===sp.a.length&&bb<sp.b.length){ mine=sp.b; enemy=sp.a; }
+    else { mine=sp.b; enemy=sp.a; }   // hiçbir ipucu yoksa: kendi takımın altta
+    varsayim=true;
+  }
+  // kendi kahramanın: önce adımın hemen üstündeki kahraman, sonra sütun yakınlığı
   let meH=null,meTahmin=false;
-  if(nw&&mine.length){let bd=Infinity;
-    for(const p of mine){const d=Math.abs(p.x-nw.x); if(d<bd){bd=d;meH=p.h;}}}
-  else if(mine.length){ // ad yoksa: kendi sıranda en soldaki (MLBB seni başa koyar)
-    let bx=Infinity; for(const p of mine){if(p.x<bx){bx=p.x;meH=p.h;}} meTahmin=true; }
+  const aday=mine.filter(p=>!p.bot), kume=aday.length?aday:mine;
+  if(benHit&&mine.indexOf(benHit)>=0) meH=benHit.h;
+  else if(nw&&kume.length){let bd=Infinity,esit=0;
+    for(const p of kume){const d=Math.abs(p.x-nw.x);
+      if(d<bd){bd=d;meH=p.h;esit=1;} else if(d===bd) esit++;}
+    if(esit>1) meTahmin=true;}
+  else if(kume.length){ // ad okunmadı: kendi sıranda en baştaki (MLBB seni başa koyar)
+    let bx=Infinity; for(const p of kume){const v=p.x*1000+p.y; if(v<bx){bx=v;meH=p.h;}} meTahmin=true; }
   const seen=new Set(),en=[];
   const yb=Math.max(1,ytol*3);
   enemy.slice().sort((a,b)=>(Math.round(a.y/yb)-Math.round(b.y/yb))||(a.x-b.x)).forEach(p=>{if(!seen.has(p.h.n)){seen.add(p.h.n);en.push(p.h);}});
-  return {me:meH,meTahmin:meTahmin,enemy:en.slice(0,5),varsayim:varsayim,nickFound:!!nw};
+  return {me:meH,meTahmin:meTahmin,enemy:en.slice(0,5),varsayim:varsayim,nickFound:!!(benHit||nw),botVar:hits.some(p=>p.bot)};
 }
 function applyRead(res,raw){
   const msg=$("ocrmsg");
   if(res.err){msg.className="bad";msg.textContent=res.err;return;}
   if(!res.enemy.length){msg.className="bad";msg.textContent="Rakip taraf ayrıştırılamadı. Oyundaki adını yazıp tekrar dene.";return;}
   if(res.me) me=res.me;
+  TAHMIN=!!(res.meTahmin||!res.nickFound);
   picked=res.enemy;setMe();slots();render();sync();
   msg.className="ok";
   let t=(res.me?("Sen: <b>"+res.me.n+"</b>"+(res.meTahmin?" <span style=\"color:var(--blood)\">(tahmin)</span>":"")+" · "):"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+res.enemy.map(h=>h.n).join(", ")+"</b>";
   if(res.enemy.length<5) t+=' <span style="color:var(--blood)">— sadece '+res.enemy.length+' rakip okundu, eksiği aşağıdan elle ekle.</span>';
-  if(!res.nickFound) t+=' <span style="color:var(--blood)">— adını bulamadım; alt sırayı kendi takımın, baştaki kahramanı da sen saydım. Kesinleşmesi için adres sonuna ?ad=OYUNADIN ekle.</span>';
+  if(!res.nickFound) t+=' <span style="color:var(--blood)">— adını ekranda bulamadım (Metin ayıklama okuyamamış). Takımı ve kahramanı tahmin ettim, doğru değilse aşağıdan değiştir.</span>';
   t+=' <a href="#" id="showraw" style="color:var(--muted)">okunan metni göster</a>';
   msg.innerHTML=t;
   const sr=$("showraw");
