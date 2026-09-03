@@ -600,19 +600,27 @@ function readWords(words,nickRaw,ytol){
     if(s===null) return null;
     const a=hits.filter(p=>p[k]<s),b=hits.filter(p=>p[k]>=s);
     return (a.length&&b.length)?{a:a,b:b,s:s,k:k}:null;};
-  const sp=cut("y")||cut("x");
+  // "İpucu:" satırı iki takımın tam arasında durur; en güvenilir ayraç odur
+  let sp=null;
+  for(const w of words){ if(slug(w.t).indexOf("ipucu")===0){
+    const a=hits.filter(p=>p.y<w.y),b=hits.filter(p=>p.y>=w.y);
+    if(a.length&&b.length) sp={a:a,b:b,s:w.y,k:"y"};
+    break; } }
+  if(!sp) sp=cut("y")||cut("x");
   let mine,enemy,varsayim=false;
   if(!sp){ enemy=hits; mine=[]; varsayim=true; }
   else if(nw){ const mineFirst=nw[sp.k]<sp.s; mine=mineFirst?sp.a:sp.b; enemy=mineFirst?sp.b:sp.a; }
   else { mine=sp.b; enemy=sp.a; varsayim=true; }   // adı yoksa: kendi takımın altta
   // kendi kahramanın = takma adınla aynı sütundaki kahraman
-  let meH=null;
+  let meH=null,meTahmin=false;
   if(nw&&mine.length){let bd=Infinity;
     for(const p of mine){const d=Math.abs(p.x-nw.x); if(d<bd){bd=d;meH=p.h;}}}
+  else if(mine.length){ // ad yoksa: kendi sıranda en soldaki (MLBB seni başa koyar)
+    let bx=Infinity; for(const p of mine){if(p.x<bx){bx=p.x;meH=p.h;}} meTahmin=true; }
   const seen=new Set(),en=[];
   const yb=Math.max(1,ytol*3);
   enemy.slice().sort((a,b)=>(Math.round(a.y/yb)-Math.round(b.y/yb))||(a.x-b.x)).forEach(p=>{if(!seen.has(p.h.n)){seen.add(p.h.n);en.push(p.h);}});
-  return {me:meH,enemy:en.slice(0,5),varsayim:varsayim,nickFound:!!nw};
+  return {me:meH,meTahmin:meTahmin,enemy:en.slice(0,5),varsayim:varsayim,nickFound:!!nw};
 }
 function applyRead(res,raw){
   const msg=$("ocrmsg");
@@ -621,9 +629,9 @@ function applyRead(res,raw){
   if(res.me) me=res.me;
   picked=res.enemy;setMe();slots();render();sync();
   msg.className="ok";
-  let t=(res.me?"Sen: <b>"+res.me.n+"</b> · ":"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+res.enemy.map(h=>h.n).join(", ")+"</b>";
+  let t=(res.me?("Sen: <b>"+res.me.n+"</b>"+(res.meTahmin?" <span style=\"color:var(--blood)\">(tahmin)</span>":"")+" · "):"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+res.enemy.map(h=>h.n).join(", ")+"</b>";
   if(res.enemy.length<5) t+=' <span style="color:var(--blood)">— sadece '+res.enemy.length+' rakip okundu, eksiği aşağıdan elle ekle.</span>';
-  if(!res.nickFound) t+=' <span style="color:var(--blood)">— adını bulamadım, alt sırayı kendi takımın saydım; yanlışsa "Oyundaki adın" kutusunu doldur.</span>';
+  if(!res.nickFound) t+=' <span style="color:var(--blood)">— adını bulamadım; alt sırayı kendi takımın, baştaki kahramanı da sen saydım. Kesinleşmesi için adres sonuna ?ad=OYUNADIN ekle.</span>';
   t+=' <a href="#" id="showraw" style="color:var(--muted)">okunan metni göster</a>';
   msg.innerHTML=t;
   const sr=$("showraw");
@@ -698,10 +706,24 @@ $("shot").onchange=async e=>{
 
 // Kısayol'dan gelen metin: adres sonuna #metin eklenmişse doğrudan çöz
 (function(){
-  try{
-    const h=decodeURIComponent((location.hash||"").slice(1));
-    if(h.length>12) setTimeout(()=>parseText(h),60);
-  }catch(e){}
+  let son="";
+  function adOku(){
+    try{ const q=new URLSearchParams(location.search), a=q.get("ad")||q.get("nick");
+      if(a && !$("nick").value.trim()) $("nick").value=a; }catch(e){}
+  }
+  function hashCoz(){
+    try{
+      const h=decodeURIComponent((location.hash||"").slice(1));
+      if(h.length>12 && h!==son){ son=h; adOku(); parseText(h); }
+    }catch(e){}
+  }
+  adOku();
+  setTimeout(hashCoz,60);
+  // Sayfa zaten açıkken Kısayol yeni metinle gelirse Safari sekmeyi yeniden yüklemez;
+  // adres yalnızca # kısmında değişir, o yüzden hashchange'i de dinlemek şart.
+  window.addEventListener("hashchange",hashCoz);
+  // Sekme arka plandan geri geldiğinde de kontrol et
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) hashCoz(); });
 })();
 
 setMe();slots();render();sync();
