@@ -525,7 +525,12 @@ function parseText(raw){
   if(!u.length){msg.className="bad";msg.textContent="Rakip taraf ayrıştırılamadı. Adını doğru yazdın mı?";return;}
   picked=u.slice(0,5);setMe();slots();render();sync();
   msg.className="ok";
-  msg.innerHTML=(me?"Sen: <b>"+me.n+"</b> · ":"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+picked.map(h=>h.n).join(", ")+"</b>";
+  let t=(me?"Sen: <b>"+me.n+"</b> · ":"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+picked.map(h=>h.n).join(", ")+"</b>";
+  if(picked.length<5) t+=' <span style="color:var(--blood)">— sadece '+picked.length+' rakip okundu, eksiği aşağıdan elle ekle.</span>';
+  t+=' <a href="#" id="showraw" style="color:var(--muted)">okunan metni göster</a>';
+  msg.innerHTML=t;
+  const sr=$("showraw");
+  if(sr) sr.onclick=e=>{e.preventDefault();$("manual").open=true;$("ocr").value=raw;};
   if(me) $("go").click();
 }
 $("parse").onclick=()=>parseText($("ocr").value);
