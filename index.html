@@ -155,6 +155,7 @@ background:linear-gradient(180deg,rgba(23,15,43,0),rgba(23,15,43,.96) 32%);displ
 </div>
 
 <div id="result" hidden>
+  <div id="ozet"></div>
   <div class="rule"></div>
   <h2>Tehdit dağılımı</h2>
   <div class="threat" id="threat"></div>
@@ -527,14 +528,32 @@ function spellFor(a){
   return "<b>Işınlanma</b> (Flicker) — kaçış ve menzil uzatma için.";
 }
 
+// --- Kısayol'a geri gönderme: sonucu tek metne indirip bildirim kısayoluna yolla
+let OTOMATIK=false;
+function bildirimAdi(){ try{ return new URLSearchParams(location.search).get("bildir")||""; }catch(e){ return ""; } }
+function bildirimUrl(t,ad){ return "shortcuts://run-shortcut?name="+encodeURIComponent(ad)+"&input=text&text="+encodeURIComponent(t); }
+function ozetMetni(bl){
+  return (me?me.n:"?")+" · "+picked.map(h=>h.n).join(", ")+"\n"+bl.map((it,i)=>(i+1)+". "+it.tr+" ("+it.when+")").join("\n");
+}
+function ozetYaz(bl){
+  const ad=bildirimAdi(), t=ozetMetni(bl);
+  let h='<div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;margin:0 0 14px">'
+   +'<div style="color:var(--gold);font-weight:600;margin-bottom:4px">'+(me?me.n:"")+'</div>'
+   +'<div style="line-height:1.55">'+bl.map(it=>it.tr).join(" → ")+'</div>';
+  if(ad) h+='<a id="bildirLink" href="'+bildirimUrl(t,ad)+'" style="display:block;margin-top:12px;text-align:center;background:var(--gold);color:#231a05;font-weight:600;padding:10px;border-radius:10px;text-decoration:none">Bildirime gönder</a>';
+  $("ozet").innerHTML=h+'</div>';
+  // Kısayol'dan otomatik geldiyse kullanıcı dokunmadan bildirime aktar
+  if(ad&&OTOMATIK) setTimeout(function(){ try{ location.href=bildirimUrl(t,ad); }catch(e){} },300);
+}
 $("go").onclick=()=>{
   const a=analyze(),c=a.c,n=picked.length;
   $("threat").innerHTML=[["Fiziksel",c.p,"var(--blood)"],["Sihir",c.m,"var(--teal)"],["Kontrol",c.cc,"var(--gold)"],
     ["Patlama",c.burst,"var(--blood)"],["İyileşme",c.heal,"var(--teal)"],["Tank",c.tank,"var(--muted)"]]
     .map(([l,v,col])=>'<div class="trow"><span>'+l+'</span><div class="bar"><i style="width:'+Math.min(100,v/n*100)+'%;background:'+col+'"></i></div><span style="color:var(--muted);text-align:right">'+v+'</span></div>').join("");
-  $("build").innerHTML=buildFor(a).map(it=>'<li><img class="item-ic" alt="" src="'+icSrc(it.k)+'"><div><div class="item-name">'+it.tr+'</div><div class="item-en">'+it.en+'</div><div class="item-when">'+it.when+'</div><div class="item-why">'+it.why+'</div></div></li>').join("");
+  const BL=buildFor(a); $("build").innerHTML=BL.map(it=>'<li><img class="item-ic" alt="" src="'+icSrc(it.k)+'"><div><div class="item-name">'+it.tr+'</div><div class="item-en">'+it.en+'</div><div class="item-when">'+it.when+'</div><div class="item-why">'+it.why+'</div></div></li>').join("");
   $("setup").innerHTML='<div class="card"><h3>Amblem</h3><p>'+TPL[classOf(me)].emb+'</p></div><div class="card"><h3>Savaş büyüsü</h3><p>'+spellFor(a)+'</p></div>';
   $("tips").innerHTML=tipsFor(a).map(t=>'<li>'+t+'</li>').join("");
+  ozetYaz(BL);
   $("result").hidden=false;$("result").scrollIntoView({behavior:"smooth",block:"start"});
 };
 
@@ -716,7 +735,7 @@ $("shot").onchange=async e=>{
     const h=coz(ham);
     if(h.length<=12){ tani("Kısayol'dan sadece "+h.length+" karakter geldi: “"+h+"”. Metin ayıklama boş dönmüş; ekran görüntüsü oyunun yükleme ekranı mı?"); return; }
     if(h===son) return;
-    son=h; adOku(); parseText(h);
+    son=h; adOku(); OTOMATIK=true; try{ parseText(h); } finally { OTOMATIK=false; }
   }
   adOku();
   setTimeout(()=>hashCoz(true),60);
