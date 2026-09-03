@@ -543,7 +543,7 @@ function ozetYaz(bl){
   if(ad) h+='<a id="bildirLink" href="'+bildirimUrl(t,ad)+'" style="display:block;margin-top:12px;text-align:center;background:var(--gold);color:#231a05;font-weight:600;padding:10px;border-radius:10px;text-decoration:none">Bildirime gönder</a>';
   $("ozet").innerHTML=h+'</div>';
   // Kısayol'dan otomatik geldiyse kullanıcı dokunmadan bildirime aktar
-  if(ad&&OTOMATIK) setTimeout(function(){ try{ location.href=bildirimUrl(t,ad); }catch(e){} },300);
+  if(ad&&OTOMATIK) setTimeout(function(){ try{ location.href=bildirimUrl(t,ad); }catch(e){} },0);
 }
 $("go").onclick=()=>{
   const a=analyze(),c=a.c,n=picked.length;
