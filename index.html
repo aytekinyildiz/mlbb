@@ -40,8 +40,12 @@ padding:10px 12px;color:var(--ink);font-size:16px;font-family:inherit;outline:no
 .nick input{margin-top:5px;color:var(--gold);font-family:'Chakra Petch';font-weight:600}
 #ocr{resize:vertical;line-height:1.45}
 .nick input:focus,#ocr:focus{border-color:var(--gold)}
-#parse{width:100%;margin-top:10px;background:var(--raised);color:var(--ink);border:1px solid var(--line);
-border-radius:9px;padding:12px;font-family:'Chakra Petch';font-size:15px;font-weight:600}
+#pick,#clip,#parse{width:100%;margin-top:9px;background:var(--gold);color:#2A1B04;border:none;
+border-radius:9px;padding:13px;font-family:'Chakra Petch';font-size:15px;font-weight:600}
+#clip,#parse{background:var(--raised);color:var(--ink);border:1px solid var(--line)}
+#manual{margin-top:12px}
+#manual summary{font-size:12.5px;color:var(--muted);cursor:pointer}
+#manual textarea{margin-top:9px}
 #ocrmsg{font-size:12.5px;margin-top:9px;line-height:1.5}
 #ocrmsg.ok{color:var(--teal)}#ocrmsg.bad{color:var(--blood)}
 
@@ -110,14 +114,19 @@ background:linear-gradient(180deg,rgba(23,15,43,0),rgba(23,15,43,.96) 32%);displ
 </header>
 
 <div class="ocr">
-  <h3>Ekran metnini yapıştır</h3>
-  <p>Yükleme ekranının metnini yapıştır; adını çapa alıp hem senin kahramanını hem rakip tarafı bulayım.</p>
+  <h3>Ekran görüntüsünden oku</h3>
+  <p>Yükleme ekranının fotoğrafını seç; adını çapa alıp senin kahramanını ve rakip beşliyi bulayım.</p>
   <label class="nick">Oyundaki adın
     <input id="nick" type="text" value="ayteking" autocapitalize="off" autocorrect="off" spellcheck="false">
   </label>
-  <textarea id="ocr" rows="4" placeholder="Metni buraya yapıştır"></textarea>
-  <button id="parse">Metni çöz</button>
+  <input id="shot" type="file" accept="image/*" hidden>
+  <button id="pick">Ekran görüntüsü seç</button>
+  <button id="clip" class="alt">Panodan oku</button>
   <div id="ocrmsg"></div>
+  <details id="manual"><summary>Metni elle yapıştır</summary>
+    <textarea id="ocr" rows="3" placeholder="Metni buraya yapıştır"></textarea>
+    <button id="parse">Metni çöz</button>
+  </details>
 </div>
 
 <div class="step">
@@ -498,31 +507,66 @@ $("go").onclick=()=>{
 // --- ekran metnini çöz
 function norm(s){return s.toLowerCase().replace(/ı/g,"i").replace(/İ/g,"i").replace(/ş/g,"s")
   .replace(/ğ/g,"g").replace(/ü/g,"u").replace(/ö/g,"o").replace(/ç/g,"c");}
-$("parse").onclick=()=>{
-  const raw=$("ocr").value,msg=$("ocrmsg"),nick=norm($("nick").value.trim());
-  if(!raw.trim()){msg.className="bad";msg.textContent="Önce metni yapıştır.";return;}
+function parseText(raw){
+  const msg=$("ocrmsg"), nick=norm($("nick").value.trim());
+  if(!raw || !raw.trim()){msg.className="bad";msg.textContent="Metin boş geldi.";return;}
   const text=norm(raw),hits=[];
   HEROES.forEach(h=>{const k=norm(h.n);let i=text.indexOf(k);while(i!==-1){hits.push({h,i});i=text.indexOf(k,i+1);}});
   hits.sort((a,b)=>a.i-b.i);
-  if(hits.length<2){msg.className="bad";msg.textContent="Kahraman ismi bulamadım. Metnin tamamını kopyaladın mı?";return;}
+  if(hits.length<2){msg.className="bad";msg.textContent="Kahraman ismi bulamadım. Yükleme ekranının tamamı görünüyor mu?";return;}
   const nickAt=nick?text.indexOf(nick):-1;
   let cut=text.indexOf("ipucu"); if(cut===-1)cut=hits[Math.floor(hits.length/2)].i;
   let enemy,mine;
   if(nickAt!==-1){const top=nickAt<cut;enemy=hits.filter(x=>top?x.i>cut:x.i<cut);mine=hits.filter(x=>top?x.i<cut:x.i>cut);}
   else {enemy=hits.filter(x=>x.i>cut);mine=hits.filter(x=>x.i<cut);}
-  // senin kahramanın: adına en yakın önceki isim
-  if(nickAt!==-1){
-    const before=mine.filter(x=>x.i<nickAt);
-    if(before.length) me=before[before.length-1].h;
-  }
-  const u=[],s2=new Set();
-  enemy.forEach(x=>{if(!s2.has(x.h.n)){s2.add(x.h.n);u.push(x.h);}});
+  if(nickAt!==-1){const b=mine.filter(x=>x.i<nickAt); if(b.length) me=b[b.length-1].h;}
+  const u=[],ss=new Set();
+  enemy.forEach(x=>{if(!ss.has(x.h.n)){ss.add(x.h.n);u.push(x.h);}});
   if(!u.length){msg.className="bad";msg.textContent="Rakip taraf ayrıştırılamadı. Adını doğru yazdın mı?";return;}
   picked=u.slice(0,5);setMe();slots();render();sync();
   msg.className="ok";
   msg.innerHTML=(me?"Sen: <b>"+me.n+"</b> · ":"Kendi kahramanını bulamadım, elle seç · ")+"Rakipler: <b>"+picked.map(h=>h.n).join(", ")+"</b>";
   if(me) $("go").click();
+}
+$("parse").onclick=()=>parseText($("ocr").value);
+$("clip").onclick=async()=>{
+  try{ parseText(await navigator.clipboard.readText()); }
+  catch(e){ $("ocrmsg").className="bad"; $("ocrmsg").textContent="Panoya erişemedim. Aşağıdan elle yapıştırabilirsin."; }
 };
+$("pick").onclick=()=>$("shot").click();
+let TS=null;
+function loadTS(){
+  if(TS) return TS;
+  TS=new Promise((ok,no)=>{
+    const t=document.createElement("script");
+    t.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    t.onload=ok; t.onerror=no; document.head.appendChild(t);
+  });
+  return TS;
+}
+$("shot").onchange=async e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  const msg=$("ocrmsg"); msg.className=""; msg.style.color="var(--teal)";
+  msg.textContent="Görüntü okunuyor, ilk seferde biraz uzun sürebilir…";
+  try{
+    await loadTS();
+    const w=await Tesseract.createWorker("eng");
+    const r=await w.recognize(f); await w.terminate();
+    msg.style.color=""; parseText(r.data.text);
+  }catch(err){
+    msg.style.color=""; msg.className="bad";
+    msg.textContent="Görüntü okunamadı. İnternet bağlantını kontrol et veya metni elle yapıştır.";
+  }
+  e.target.value="";
+};
+
+// Kısayol'dan gelen metin: adres sonuna #metin eklenmişse doğrudan çöz
+(function(){
+  try{
+    const h=decodeURIComponent((location.hash||"").slice(1));
+    if(h.length>12) setTimeout(()=>parseText(h),60);
+  }catch(e){}
+})();
 
 setMe();slots();render();sync();
 </script>
