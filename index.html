@@ -711,19 +711,30 @@ $("shot").onchange=async e=>{
     try{ const q=new URLSearchParams(location.search), a=q.get("ad")||q.get("nick");
       if(a && !$("nick").value.trim()) $("nick").value=a; }catch(e){}
   }
-  function hashCoz(){
-    try{
-      const h=decodeURIComponent((location.hash||"").slice(1));
-      if(h.length>12 && h!==son){ son=h; adOku(); parseText(h); }
-    }catch(e){}
+  // Kısayol URL Kodlama'yı atlarsa ya da metinde ham % varsa decodeURIComponent
+  // patlıyordu ve hiçbir şey olmadan sessizce çıkıyorduk; ham metne düş.
+  function coz(s){ try{ return decodeURIComponent(s); }catch(e){ try{ return decodeURIComponent(s.replace(/%(?![0-9a-fA-F]{2})/g,"%25")); }catch(e2){ return s; } } }
+  function tani(m){ const el=$("ocrmsg"); if(el){ el.className="bad"; el.textContent=m; } }
+  function hashCoz(ilk){
+    const ham=(location.hash||"").slice(1);
+    if(!ham){
+      // Kısayol'dan gelindiği belli ama # boş: Metin kutusundaki değişken kaybolmuş
+      if(ilk && /[?&](ad|nick)=/.test(location.search))
+        tani("Kısayol adresi geldi ama # işaretinden sonrası boş. Kısayol'un 4. adımındaki Metin kutusunda adresin sonunda [URL Kodlanmış Metin] değişkeni duruyor mu, kontrol et.");
+      return;
+    }
+    const h=coz(ham);
+    if(h.length<=12){ tani("Kısayol'dan sadece "+h.length+" karakter geldi: “"+h+"”. Metin ayıklama boş dönmüş; ekran görüntüsü oyunun yükleme ekranı mı?"); return; }
+    if(h===son) return;
+    son=h; adOku(); parseText(h);
   }
   adOku();
-  setTimeout(hashCoz,60);
+  setTimeout(()=>hashCoz(true),60);
   // Sayfa zaten açıkken Kısayol yeni metinle gelirse Safari sekmeyi yeniden yüklemez;
   // adres yalnızca # kısmında değişir, o yüzden hashchange'i de dinlemek şart.
-  window.addEventListener("hashchange",hashCoz);
+  window.addEventListener("hashchange",()=>hashCoz(false));
   // Sekme arka plandan geri geldiğinde de kontrol et
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) hashCoz(); });
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) hashCoz(false); });
 })();
 
 setMe();slots();render();sync();
