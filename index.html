@@ -610,7 +610,8 @@ function readWords(words,nickRaw,ytol){
   if(nw&&mine.length){let bd=Infinity;
     for(const p of mine){const d=Math.abs(p.x-nw.x); if(d<bd){bd=d;meH=p.h;}}}
   const seen=new Set(),en=[];
-  enemy.slice().sort((a,b)=>(a.y-b.y)||(a.x-b.x)).forEach(p=>{if(!seen.has(p.h.n)){seen.add(p.h.n);en.push(p.h);}});
+  const yb=Math.max(1,ytol*3);
+  enemy.slice().sort((a,b)=>(Math.round(a.y/yb)-Math.round(b.y/yb))||(a.x-b.x)).forEach(p=>{if(!seen.has(p.h.n)){seen.add(p.h.n);en.push(p.h);}});
   return {me:meH,enemy:en.slice(0,5),varsayim:varsayim,nickFound:!!nw};
 }
 function applyRead(res,raw){
