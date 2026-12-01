@@ -9,7 +9,18 @@ Son güncelleme: 2026-12-01
 
 ## 1. PDF Okuyucu (Windows)
 
-**Durum:** Başlanmadı. Kullanıcı "sonra yapalım" dedi.
+**Durum:** Aşama 1 tamamlandı (sürüm 0.1). Kod: GitHub `aytekinyildiz/pdf-okuyucu`,
+dal `claude/cool-pascal-mikntl`. Ayrıntılar ve yol haritası deponun README.md dosyasında.
+
+Kullanıcının isteği: **Acrobat'taki tüm özellikler** olacak, aşama aşama:
+- Aşama 1 (bitti): okuma, akıllı arama + klasörde arama, vurgulama/kalem/yazı/resim, form, imza,
+  sayfa işlemleri (döndür/sil/taşı/çıkar/ekle/birleştir/böl), yazdırma, Windows .exe (GitHub Actions)
+- Aşama 2: yorum araçlarının kalanı (not, altı/üstü çizili, şekiller, damga), ölçüm aracı, katmanlar,
+  ekler, sunum/gece modu, iki sayfa, sesli okuma
+- Aşama 3: OCR, revizyon karşılaştırma, filigran/sayfa no/üst-alt bilgi, kırpma, resim↔PDF,
+  sıkıştırma, şifreleme, form alanı oluşturma, gerçek karartma
+- Aşama 4: PDF metni düzenleme, PDF↔Word/Excel, sertifikalı dijital imza
+- Önerilen öncelik (kullanıcıya soruldu, cevap bekleniyor): ölçüm, katmanlar, revizyon karşılaştırma, OCR
 
 ### Kararlar
 - **İşletim sistemi:** Windows (.exe kurulum dosyası)
