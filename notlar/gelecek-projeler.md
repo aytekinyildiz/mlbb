@@ -29,6 +29,36 @@ Son güncelleme: 2026-12-01
 - [ ] Kullanıcı GitHub'da `pdf-okuyucu` adında **private** depo açacak (Claude oturumu depo oluşturamadı, 403)
 - [ ] Gerekirse depoyu Claude GitHub uygulamasının erişimine ekleyecek
 
+### Akıllı arama (elektrik projeleri için) – kullanıcının asıl ihtiyacı
+Sorun: Acrobat elektrik projelerinde aranan şeyi bulamıyor (boşluklar, büyük/küçük harf, yanlış yazım).
+
+Nedenleri:
+- Yazım farkları: `-K1.2` / `- K1 .2`, `24VDC` / `24 V DC`, `=A1+B2-Q3` / `A1 B2 Q3`
+- EPLAN/AutoCAD çıktılarında yazı harf harf veya parça parça yerleştirilmiş olabilir
+- Dikey (90° dönük) yazılar
+- Yazının metin değil çizgi olarak çizilmiş olması (metin yok)
+- Büyük/küçük harf, Türkçe karakter (İ/ı, ş/s), yazım hataları
+
+**1. Katman – programın kendi araması (yapay zekasız, internetsiz):**
+- Boşluk, tire ve noktaları yok sayan normalize arama (`K1.2` → `- K1 .2` de bulunur)
+- Büyük/küçük harf ve Türkçe karakter eşleme (`sigorta` → `SİGORTA`, `SIGORTA`)
+- Yazım hatası toleransı / bulanık eşleşme (`kontaktor` → `kontaktör`, `kontakör`)
+- Parçalı yazıları konumlarından birleştirme
+- Dikey yazıları da tarama
+- OCR (internetsiz, örn. Tesseract) – çizgi olarak çizilmiş yazılar için
+- Klasör araması: projenin tüm PDF'lerinde tek seferde (indeksleme)
+- Sonuç listesi: sayfa önizlemesi + vurgu
+
+**2. Katman – "Claude ile ara" (MCP, masaüstü Claude uygulaması, API yok):**
+- Araçlar: `pdf_listele`, `akilli_ara`, `sayfa_metni`, `sayfa_goruntusu` (şemayı görsel okumak için),
+  `sayfaya_git` (PDF programında o yeri açıp vurgular)
+- Anlamla arama örnekleri: "Ana pano beslemesindeki sigortaları bul", "X3 klemensindeki 5 numaralı
+  uç nereye gidiyor?", "Motor koruma şalterlerini akım ayarlarıyla listele"
+- Akış: önce akıllı aramayla daralt → ilgili sayfalara bak → cevap + sayfa numarası → sayfaya git
+- Sınırlar: Program Claude uygulamasında kendiliğinden konuşma başlatamaz, soruyu kullanıcı yazar
+  ("Claude ile ara" düğmesi en fazla soruyu panoya kopyalayıp Claude'u öne getirebilir – test edilecek).
+  Çok sayfaya resim olarak bakmak abonelik limitinden yer. Gösterilen sayfalar Anthropic'e gider.
+
 ### Not
 - Acrobat **Reader** zaten ücretsiz; lisans isteyen sürüm Acrobat **Pro**.
 
