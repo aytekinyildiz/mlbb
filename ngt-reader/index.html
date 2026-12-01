@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>NGT Reader</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="NGT Reader" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="splash" aria-hidden="true">
+      <div class="splash-inner">
+        <svg class="ngt-mark splash-logo" viewBox="0 0 512 512" width="132" height="132" role="img" aria-label="NGT Reader">
+  <defs>
+    <linearGradient id="ngtg0" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f5bb5"/>
+      <stop offset="1" stop-color="#0a1b36"/>
+    </linearGradient>
+  </defs>
+  <path class="ngt-page" d="M100 24H364L488 148V412A76 76 0 0 1 412 488H100A76 76 0 0 1 24 412V100A76 76 0 0 1 100 24Z" fill="url(#ngtg0)"/>
+  <path class="ngt-fold" d="M364 24V116A32 32 0 0 0 396 148H488Z" fill="#8db3ec"/>
+  <g class="ngt-letters" fill="none" stroke="#fff" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+    <path pathLength="1" d="M70 277V153L130 277V153"/>
+    <path pathLength="1" d="M294 175A62 62 0 1 0 306 243V217H256"/>
+    <path pathLength="1" d="M362 153H442M402 153V277"/>
+  </g>
+  <g class="ngt-bar">
+    <rect x="52" y="316" width="408" height="80" rx="18" fill="#ff3355"/>
+    <text class="ngt-bar-text" x="256" y="374" text-anchor="middle" fill="#fff" font-family="'Segoe UI', Arial, 'Liberation Sans', sans-serif" font-weight="700" font-size="54" letter-spacing="9">READER</text>
+  </g>
+</svg>
+        <div class="splash-tagline">PDF okuyucu ve düzenleyici</div>
+      </div>
+    </div>
+    <div id="app"></div>
+    <div id="modal-root"></div>
+    <div id="print-container" aria-hidden="true"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
