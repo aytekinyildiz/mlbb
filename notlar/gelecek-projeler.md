@@ -1,0 +1,115 @@
+# Gelecek Projeler – Notlar
+
+Bu dosya, ileride yapılacak iki proje için konuşulan kararları ve planı tutar.
+Yeni bir oturumda "notlar/gelecek-projeler.md dosyasını oku ve devam edelim" demeniz yeterli.
+
+Son güncelleme: 2026-12-01
+
+---
+
+## 1. PDF Okuyucu (Windows)
+
+**Durum:** Başlanmadı. Kullanıcı "sonra yapalım" dedi.
+
+### Kararlar
+- **İşletim sistemi:** Windows (.exe kurulum dosyası)
+- **Özellikler (hepsi seçildi):**
+  - Okuma: PDF açma, sayfa çevirme, yakınlaştırma, metin arama, küçük sayfa önizlemeleri, yazdırma
+  - İşaretleme: vurgulama, not ekleme, kalemle çizim, PDF'e kaydetme
+  - Form ve imza: form doldurma, imza ekleme
+  - Sayfa işlemleri: birleştirme, bölme, döndürme, silme
+- **Konum:** Ayrı GitHub deposu (`pdf-okuyucu`, private)
+
+### Teknik plan
+- Electron + PDF.js (görüntüleme, arama, formlar) + pdf-lib (kaydetme, sayfa işlemleri)
+- Windows .exe, GitHub Actions'ta `windows-latest` üzerinde electron-builder ile derlenecek
+- Adobe adı, logosu ya da görünümü kopyalanmayacak (marka hakkı); kendi adıyla benzer işlevler
+
+### Başlamadan önce yapılacak
+- [ ] Kullanıcı GitHub'da `pdf-okuyucu` adında **private** depo açacak (Claude oturumu depo oluşturamadı, 403)
+- [ ] Gerekirse depoyu Claude GitHub uygulamasının erişimine ekleyecek
+
+### Not
+- Acrobat **Reader** zaten ücretsiz; lisans isteyen sürüm Acrobat **Pro**.
+
+---
+
+## 2. PID Ayar Programı (Siemens TIA Portal / S7)
+
+**Durum:** Başlanmadı. Kullanıcı "sonra yapacağız" dedi.
+
+### Amaç
+PLC'den canlı değerleri okuyup PID parametrelerini (Kp, Ti, Td) hesaplayan, değişiklikleri
+kullanıcıya gösteren ve **kullanıcı onay verince** PLC'ye hızlıca yazan bir program.
+Ekran kontrolü yok; PLC ile doğrudan haberleşir.
+
+### Temel prensipler
+- Program **yapay zekasız, internetsiz** tek başına çalışır (klasik kontrol mühendisliği hesabı).
+  Fabrika verisi ağdan dışarı çıkmaz.
+- PLC'ye **hiçbir şey onaysız yazılmaz**. "Mevcut → Yeni" tablosu + Onayla tuşu.
+- Eski değerler saklanır; **tek tıkla geri alma**.
+- Güvenlik sınırları: tek seferde maksimum değişim oranı, çıkış limitleri.
+
+### PLC bağlantısı (TIA Portal üzerinden değil, doğrudan Ethernet)
+- **OPC UA (önerilen):** S7-1500'de hazır, S7-1200'de FW 4.4+. Sembolik isimle erişim,
+  optimize DB'lerle çalışır (PID_Compact instance DB'si optimize).
+  Gerekenler: CPU'da OPC UA sunucusunu açmak + Siemens OPC UA runtime lisansı
+  (S7-1200: Basic, S7-1500: Small/Medium/Large).
+- **S7 protokolü (PUT/GET, snap7):** Lisans gerektirmez ama PUT/GET açılmalı ve sadece optimize
+  olmayan DB'lere erişir → PLC'ye ara DB + kopyalama kodu gerekir. Yedek seçenek.
+- PID_Compact parametreleri: `"<PID_DB>".Retain.CtrlParams.Gain / .Ti / .Td / ...`
+
+### TIA projesine geri alma (kullanıcı uygun buldu)
+Program canlı değerleri değiştirir; TIA proje dosyası bunu bilmez. Ayardan sonra:
+1. TIA'da PLC'ye online ol
+2. PID_Compact → Commissioning → **"Upload PID parameters"**
+   (alternatif: instance DB → Snapshot → "Apply snapshot values as start values")
+3. Projeyi kaydet
+
+### Program akışı
+1. **Bağlan:** PLC IP adresi
+2. **Canlı izle:** SP, PV, Output grafiği + mevcut Kp/Ti/Td
+3. **Ölç:**
+   - Pasif: mevcut veriden süreç tanıma
+   - Aktif (onaylı): manuel modda çıkışa %5–10 basamak, sonra eski haline dönüş
+4. **Hesapla:** Model (kazanç, zaman sabiti, ölü zaman) → SIMC / Lambda / IMC
+   → üç öneri: yumuşak / normal / hızlı
+5. **Simülasyon:** Her öneri için beklenen eğri (aşma, oturma süresi) yazmadan önce gösterilir
+6. **Onay → yaz**
+7. **Kontrol turu:** Küçük setpoint değişimiyle gerçek eğri ile tahmin karşılaştırılır,
+   gerekirse ince ayar önerilir
+8. **Değişiklik kaydı:** Hangi PID, eski değer, yeni değer, tarih (TIA'ya upload ederken kontrol için)
+
+### Yavaş ısınan / soğuyan sistemler için özel durumlar
+| Zorluk | Programın çözümü |
+|---|---|
+| Test uzun sürer (30 dk – saatler) | Arka planda izle; yanıtın %60–70'inden model çıkarabil |
+| Isınma hızlı, soğuma yavaş (asimetrik) | İki yönü ayrı test et; PID_Temp varsa ayrı ısıtma/soğutma parametreleri, yoksa aşmayan ortak ayar |
+| Büyük ölü zaman | Ölç ve ulaşılabilir hız sınırını dürüstçe söyle |
+| Isınırken çıkış %100'e dayanır | Setpoint rampası öner, anti-windup ayarını kontrol et |
+| Test sırasında dış etki | Model uyum kalitesini ölç, kötüyse testi tekrarlat |
+| Sıcaklığa göre değişen davranış | Çalışma noktasında test et, gerekirse birkaç noktada |
+
+### Claude entegrasyonu (isteğe bağlı) – KARAR: API değil, masaüstü Claude uygulaması
+- Kullanıcı **API anahtarı istemiyor**; bilgisayarında açık olan **Claude masaüstü uygulaması** kullanılacak.
+- Yöntem: **MCP**. PID programının içine bir "Claude köprüsü" konacak; Claude uygulamasına
+  tek dosyalık uzantı (Desktop Extension) olarak bir kez eklenecek.
+- Claude'a verilecek araçlar:
+  - `durum_oku`: canlı SP/PV/Output, mod, mevcut Kp/Ti/Td
+  - `trend_oku`: son X dakikanın verisi
+  - `model_oku`: süreç modeli ve uyum kalitesi
+  - `olay_bekle`: programda yeni olay olana kadar bekler (izleme modu için)
+  - `oneri_gonder`: öneriyi programın onay ekranına koyar
+- **PLC'ye yazma aracı Claude'a hiç verilmez.** Yazma yalnızca programdaki "Onayla" tuşuyla.
+- **İzleme modu:** Kullanıcı "testi izle" der; Claude `olay_bekle`'yi tekrar tekrar çağırıp
+  her olayda yorum yazar.
+- Sınırlar: Çok uzun testlerde izleme arada durabilir ("devam" demek gerekir); abonelik kullanım
+  limitinden yer; Claude açıkken süreç verisinin özeti Anthropic'e gider.
+- Claude kapalıyken / internet yokken PID programı tek başına tam çalışır.
+
+### Başlamadan önce öğrenilecekler
+- [ ] PLC modeli: S7-1200 / S7-1500 / S7-300/400 / başka
+- [ ] PID bloğu: PID_Compact / PID_Temp / PID_3Step
+- [ ] Hangi bilgisayardan çalışacak (kendi dizüstü / şirket bilgisayarı → taşınabilir .exe)
+- [ ] Kod nerede duracak (ayrı depo önerilir, örn. `pid-ayar`)
+- [ ] PLC'de OPC UA açık mı, lisans var mı
