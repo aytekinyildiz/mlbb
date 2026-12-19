@@ -9,6 +9,7 @@
 <title>Sevgilimle</title>
 <meta name="apple-mobile-web-app-title" content="Sevgilimle">
 <link rel="apple-touch-icon" href="simge-180.png">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="simge.svg" type="image/svg+xml">
 <meta property="og:title" content="Sevgilimle">
 <meta property="og:description" content="Görüntülü görüşmeye katıl">
@@ -75,9 +76,11 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 #sheet dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px;font-size:14px;font-variant-numeric:tabular-nums}
 #sheet dt{color:var(--dim)}#sheet dd{margin:0;text-align:right}
 #sheetClose{width:100%;padding:13px;border-radius:14px;background:rgba(255,255,255,.1)}
-#ask{position:absolute;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(100% - 40px),360px);background:var(--panel);border-radius:26px;padding:22px;text-align:center;box-shadow:0 12px 50px rgba(0,0,0,.6)}
-#ask h2{font-size:20px;margin-bottom:6px}#ask p{color:#d5e0de;margin-bottom:16px}
-#ask .plain{text-decoration:none;margin-top:4px}
+#cover .plain{padding:6px;max-width:300px}
+#bell input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;text-align:center}
+#ask,#bell{position:absolute;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(100% - 40px),360px);background:var(--panel);border-radius:26px;padding:22px;text-align:center;box-shadow:0 12px 50px rgba(0,0,0,.6)}
+#ask h2,#bell h2{font-size:20px;margin-bottom:6px}#ask p,#bell p{color:#d5e0de;margin-bottom:16px}
+#ask .plain,#bell .plain{text-decoration:none;margin-top:4px}
 #chat{z-index:8;position:fixed;right:0;top:0;width:min(100%,380px);height:var(--vh,100%);background:var(--panel);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #chat header{display:flex;justify-content:space-between;align-items:center;padding:10px 8px 10px 16px;border-bottom:1px solid var(--line);font-weight:650}
 #chat header button{background:none;padding:12px}
@@ -106,6 +109,8 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
     <h2 id="coverTitle" role="status"></h2>
     <p id="coverText"></p>
     <button id="share" class="main" hidden>Çağrı gönder</button>
+    <button id="msgBtn" class="plain" hidden>Mesaj olarak gönder</button>
+    <button id="bellBtn" class="plain" hidden>Bana gelen çağrılar için bildirim aç</button>
   </div>
   <div id="top"><div id="stats" hidden></div><button id="pipBtn" aria-label="Küçük pencerede göster" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1" fill="currentColor"/></svg></button></div>
   <div id="note" role="status" hidden></div>
@@ -129,6 +134,13 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
     <button id="askYes" class="main">Benim, oraya aktar</button>
     <button id="askNo" class="plain">Benim değil</button>
   </div>
+  <form id="bell" role="dialog" aria-labelledby="bellTitle" hidden>
+    <h2 id="bellTitle">Çağrı bildirimleri</h2>
+    <p id="bellText">Sevgilin aradığında bu telefona bildirim gelir. Sen aradığında onun ekranında görünecek adını yaz.</p>
+    <input id="myName" maxlength="24" placeholder="Adın" aria-label="Adın" autocomplete="given-name">
+    <button id="bellYes" class="main">Bildirimleri aç</button>
+    <button id="bellNo" type="button" class="plain">Şimdi değil</button>
+  </form>
   <aside id="chat" aria-label="Mesajlar" hidden>
     <header>Mesajlar <button id="chatClose">Kapat</button></header>
     <div id="log" aria-live="polite"></div>
@@ -154,6 +166,8 @@ const ICE_SERVERS = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }
 ];
 // steps: kameradan sırayla istenen ayarlar; cihaz ilkini veremezse sonrakine geçilir.
+// Çağrı bildirimlerini ileten küçük sunucunun adresi. Boşsa çağrı mesaj olarak paylaşılır.
+const RELAY = window.TEST_RELAY || "";
 const QUALITY = {
   "4k":   { name: "En yüksek", hint: "4K · 60 fps", bitrate: 25000000, steps: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 60], [1920, 1080, 60]] },
   "1080": { name: "Akıcı", hint: "1080p · 60 fps", bitrate: 10000000, steps: [[1920, 1080, 60], [1920, 1080, 30]] },
@@ -216,7 +230,7 @@ function note(text, ms = 4000) {
 function cover(title, text, withLink) {
   show("cover", true);
   $("coverTitle").textContent = title; $("coverText").textContent = text;
-  show("share", !!withLink);
+  show("share", !!withLink); $("cover").dataset.wait = withLink ? "1" : ""; drawCall();
 }
 const keyIn = t => (/(?:^|#)([a-z0-9]{16})$/.exec((t || "").trim()) || [])[1] || "";
 async function isRoom(k) {
@@ -523,7 +537,8 @@ function media(mc) {
     if (st === "connected" || st === "completed") {
       if (!l.live) {
         l.live = true; failures = 0; last = lastOut = null; since = carry && Date.now() - carry.at < 30000 ? carry.since : Date.now(); carry = null; swapped = false; clearTimeout(l.timer);
-        tune(); sendState(); note("Bağlandı", 1500);
+        tune(); sendState(); givePush(); ringing = null; show("bell", false); note("Bağlandı", 1500);
+        if (swReg) swReg.getNotifications().then(a => a.forEach(n => n.close())).catch(() => {});
       } else note("");
       paint();
     } else if (st === "disconnected") note("Bağlantı zayıfladı, toparlanması bekleniyor…", 0);
@@ -557,6 +572,7 @@ function receive(d, l) {
     carry = { since, at: Date.now() }; lost(l, 1100); cover("Karşı taraf cihaz değiştiriyor…", "Birkaç saniye içinde devam edecek.");
   } else if (d.t === "moved" && !isHost) hangUp(MOVED);
   else if (d.t === "knock" && !isHost) show("ask", true);
+  else if (d.t === "push") takePush(d);
   else if (d.t === "unknock" && !isHost) show("ask", false);
   else if (d.t === "give" && isHost && knock) {
     const k = knock; knock = null; clearTimeout(k.timer); show("ask", false);
@@ -579,6 +595,131 @@ function paint() {
   show("cover", false); show("pipBtn", pipOk()); layout(); poke();
 }
 
+/* ---------- Çağrı bildirimi ----------
+   Bildirim adresleri yalnızca iki telefonda saklanır ve görüşme sırasında doğrudan karşıya verilir.
+   Bildirim burada şifrelenip imzalanır; aradaki sunucu içeriği göremez, sadece Apple/Google'a iletir. */
+const PUSH_HOST = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+const bytes = t => new TextEncoder().encode(t);
+const join = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const sha = async t => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(t)));
+const hex = u => Array.from(u, x => x.toString(16).padStart(2, "0")).join("");
+let swReg = null, mySub = null, signer = null, ringing = null, partners = [], myName = "";
+try { myName = localStorage.getItem("ad") || ""; partners = JSON.parse(localStorage.getItem("abone") || "[]"); } catch (_) {}
+
+// Gönderici anahtarı oda anahtarından türetilir; böylece iki telefonda da aynıdır ve koda yazılmaz.
+async function makeSigner() {
+  const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn, N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const G = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n];
+  const mod = x => ((x % P) + P) % P;
+  const inv = a => { let [r, q, s, t] = [mod(a), P, 1n, 0n]; while (r > 1n) { const k = q / r; [r, q, s, t] = [q - k * r, r, t - k * s, s]; } return mod(s); };
+  const add = (a, b) => {
+    if (!a) return b; if (!b) return a;
+    if (a[0] === b[0] && a[1] !== b[1]) return null;
+    const m = a[0] === b[0] ? mod((3n * a[0] * a[0] - 3n) * inv(2n * a[1])) : mod((b[1] - a[1]) * inv(b[0] - a[0]));
+    const x = mod(m * m - a[0] - b[0]); return [x, mod(m * (a[0] - x) - a[1])];
+  };
+  const d = BigInt("0x" + hex(await sha("vapid|" + room))) % (N - 1n) + 1n;
+  let q = null, g = G; for (let k = d; k; k >>= 1n) { if (k & 1n) q = add(q, g); g = add(g, g); }
+  const raw = n => unb64(btoa(n.toString(16).padStart(64, "0").match(/../g).map(h => String.fromCharCode(parseInt(h, 16))).join("")));
+  const x = raw(q[0]), y = raw(q[1]);
+  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", d: b64(raw(d)), x: b64(x), y: b64(y) }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  return { key, pub: join(new Uint8Array([4]), x, y), token: hex(await sha("relay|" + room)) };
+}
+async function hkdf(salt, ikm, info, n) {
+  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, k, n * 8));
+}
+// RFC 8291 (aes128gcm) şifreleme + RFC 8292 (VAPID) imza
+async function push(sub, data) {
+  const ua = unb64(sub.p256dh), auth = unb64(sub.auth), salt = crypto.getRandomValues(new Uint8Array(16));
+  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const peerKey = await crypto.subtle.importKey("raw", ua, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: peerKey }, pair.privateKey, 256));
+  const ikm = await hkdf(auth, secret, join(bytes("WebPush: info\0"), ua, pub), 32);
+  const cek = await crypto.subtle.importKey("raw", await hkdf(salt, ikm, bytes("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"]);
+  const iv = await hkdf(salt, ikm, bytes("Content-Encoding: nonce\0"), 12);
+  const text = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, cek, join(bytes(JSON.stringify(data)), new Uint8Array([2]))));
+  const body = join(salt, new Uint8Array([0, 0, 16, 0, 65]), pub, text);
+  const part = o => b64(bytes(JSON.stringify(o)));
+  const head = part({ typ: "JWT", alg: "ES256" }) + "." + part({ aud: new URL(sub.endpoint).origin, exp: Math.floor(Date.now() / 1000) + 3600, sub: "https://aytekinyildiz.github.io/mlbb/gorusme/" });
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signer.key, bytes(head)));
+  const r = await fetch(RELAY, { method: "POST", body, headers: { "X-Oda": signer.token, "X-Adres": sub.endpoint, "X-Imza": `vapid t=${head}.${b64(sig)}, k=${b64(signer.pub)}` } });
+  return r.status;
+}
+const canPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isApple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const canRing = () => !!(RELAY && signer && partners.length);
+function drawCall() {
+  const wait = $("cover").dataset.wait === "1";
+  $("share").textContent = ringing ? "Aramayı durdur" : "Çağrı gönder";
+  show("msgBtn", wait && canRing() && !ringing);
+  show("bellBtn", wait && !!RELAY && !mySub && !ringing && (canPush() || isApple()));
+}
+const slim = s => { const j = s.toJSON(); return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }; };
+async function setupPush() {
+  if (!RELAY || !room) return;
+  try {
+    signer = signer || await makeSigner();
+    if (canPush()) {
+      swReg = await navigator.serviceWorker.register("sw.js");
+      const s = Notification.permission === "granted" && await swReg.pushManager.getSubscription();
+      mySub = s ? slim(s) : null;
+    }
+  } catch (_) {}
+  drawCall(); givePush();
+}
+const who = async () => hex(await sha("who|" + owner)).slice(0, 16);
+// Bildirim adresimi, görüşme kurulunca karşı tarafa verir.
+async function givePush() { if (mySub && link && link.live) say({ t: "push", who: await who(), sub: mySub }); }
+async function takePush(d) {
+  const s = d.sub; if (!s || typeof s.endpoint !== "string" || typeof s.p256dh !== "string" || typeof s.auth !== "string" || s.endpoint.length > 1000) return;
+  let u; try { u = new URL(s.endpoint); } catch (_) { return; }
+  if (u.protocol !== "https:" || !PUSH_HOST.test(u.hostname) || d.who === await who()) return;
+  savePartners([{ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }, ...partners.filter(p => p.endpoint !== s.endpoint)].slice(0, 4));
+}
+function savePartners(list) { partners = list; try { localStorage.setItem("abone", JSON.stringify(list)); } catch (_) {} drawCall(); }
+async function ring() {
+  const me = ringing = { n: 0 }; drawCall();
+  const data = { web_push: 8030, notification: { title: (myName || "Sevgilin") + " arıyor ❤️", body: "Görüşmeye katılmak için dokun.", navigate: location.href, tag: "cagri", lang: "tr", silent: false } };
+  for (; me === ringing && me.n < 4; me.n++) {
+    const codes = await Promise.all(partners.map(p => push(p, data).catch(() => 0)));
+    if (me !== ringing) return;
+    const gone = partners.filter((_, i) => codes[i] === 404 || codes[i] === 410);
+    if (gone.length) savePartners(partners.filter(p => !gone.includes(p)));
+    if (!codes.some(c => c >= 200 && c < 300)) { stopRing(); note("Çağrı gönderilemedi (" + (codes[0] || "bağlantı yok") + "). Mesaj olarak gönder.", 8000); return; }
+    if (!me.n) $("coverText").textContent = "Aranıyor… Telefonuna bildirim gidiyor.";
+    await new Promise(r => setTimeout(r, 7000));
+  }
+  if (me === ringing) { stopRing(); $("coverText").textContent = "Cevap gelmedi. Tekrar ara veya mesaj gönder."; }
+}
+function stopRing() { ringing = null; $("coverText").textContent = "O da uygulamayı açınca görüşme hemen başlar."; drawCall(); }
+$("bellBtn").onclick = () => {
+  const ok = canPush();
+  $("bellText").textContent = ok ? "Sevgilin aradığında bu cihaza bildirim gelir. Sen aradığında onun ekranında görünecek adını yaz."
+    : "Önce Safari'de Paylaş → Ana Ekrana Ekle ile uygulamayı ekle. Sonra ana ekrandaki simgeden açıp bu düğmeye yeniden dokun.";
+  show("myName", ok); show("bellYes", ok); $("bellNo").textContent = ok ? "Şimdi değil" : "Tamam";
+  $("myName").value = myName; show("bell", true);
+};
+$("bellNo").onclick = () => show("bell", false);
+$("bell").onsubmit = async e => {
+  e.preventDefault();
+  myName = $("myName").value.trim(); try { localStorage.setItem("ad", myName); } catch (_) {}
+  show("bell", false);
+  try {
+    if (!swReg || !signer) throw new Error("hazır değil");
+    if (await Notification.requestPermission() !== "granted") { note("Bildirim izni verilmedi. Telefon ayarlarından açabilirsin.", 6000); return; }
+    const opt = { userVisibleOnly: true, applicationServerKey: signer.pub };
+    let s; try { s = await swReg.pushManager.subscribe(opt); }
+    catch (_) { const old = await swReg.pushManager.getSubscription(); if (old) await old.unsubscribe(); s = await swReg.pushManager.subscribe(opt); }
+    mySub = slim(s); drawCall(); givePush();
+    note("Bildirimler açık. İlk görüşmeden sonra sevgilin seni arayabilir.", 6000);
+  } catch (err) { note("Bildirim açılamadı: " + (err.message || err.name), 6000); }
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.t === "gel" && !inCall) boot(); });
+
 /* ---------- Görüşmeye giriş ve çıkış ---------- */
 async function enter() {
   if (entering || inCall) return; entering = true;
@@ -587,7 +728,7 @@ async function enter() {
   try { stream = await openMedia(); }
   catch (e) { home("Kamera ve mikrofon açılınca görüşme başlar."); $("homeErr").textContent = e.message; show("homeErr", true); return; }
   finally { $("join").disabled = false; entering = false; }
-  inCall = true; failures = 0; unread = 0; badge(); $("log").textContent = "";
+  inCall = true; setupPush(); failures = 0; unread = 0; badge(); $("log").textContent = "";
   $("mic").classList.remove("off"); $("cam").classList.remove("off"); $("mine").classList.remove("nocam"); swapped = false; corner = "tr"; whole.mine = whole.theirs = false;
   show("home", false); show("call", true);
   prepareVideo(stream.getVideoTracks()[0]);
@@ -602,7 +743,7 @@ function hangUp(message) {
   stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null;
   closePip(); $("remote").srcObject = $("voice").srcObject = $("me").srcObject = null;
   if (lock) { lock.release().catch(() => {}); lock = null; }
-  note(""); show("stats", false); show("chat", false); show("sheet", false); show("ask", false); show("call", false); show("home", true); home();
+  note(""); show("stats", false); show("chat", false); ringing = null; show("bell", false); show("sheet", false); show("ask", false); show("call", false); show("home", true); home();
   if (typeof message === "string") { $("homeErr").textContent = message; show("homeErr", true); }
 }
 async function keepAwake() {
@@ -849,7 +990,9 @@ async function shareLink(text) {
   try { await navigator.clipboard.writeText((text ? text + " " : "") + location.href); note("Kopyalandı, mesaja yapıştırıp gönder."); }
   catch (_) { note("Link paylaşılamadı. Adres çubuğundan kopyala."); }
 }
-$("share").onclick = () => shareLink("Seni görüntülü arıyorum ❤️ Dokun, hemen bağlanalım:");
+const sendMessage = () => shareLink("Seni görüntülü arıyorum ❤️ Dokun, hemen bağlanalım:");
+$("share").onclick = () => ringing ? stopRing() : canRing() ? ring() : sendMessage();
+$("msgBtn").onclick = sendMessage;
 $("move").onclick = () => { show("sheet", false); shareLink(""); poke(); note("Linki diğer cihazında aç, görüşme oraya geçer.", 6000); };
 $("chatBtn").onclick = () => { show("chat", true); unread = 0; badge(); note(""); $("log").scrollTop = 1e9; };
 $("chatClose").onclick = () => { show("chat", false); poke(); };
