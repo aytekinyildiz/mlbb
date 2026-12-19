@@ -6,7 +6,14 @@
 <meta name="theme-color" content="#101a1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="referrer" content="no-referrer">
-<title>Karşı Karşıya</title>
+<title>Sevgilimle</title>
+<meta name="apple-mobile-web-app-title" content="Sevgilimle">
+<link rel="apple-touch-icon" href="simge-180.png">
+<link rel="icon" href="simge.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<meta property="og:title" content="Sevgilimle">
+<meta property="og:description" content="Görüntülü görüşmeye katıl">
+<meta property="og:image" content="https://aytekinyildiz.github.io/mlbb/gorusme/simge-512.png">
 <style>
 :root{--bg:#101a1c;--panel:#1b292c;--line:#31454a;--text:#eef4f2;--dim:#a9bcbb;--accent:#ffb454;--ink:#2a1a02;--red:#e5484d}
 *{box-sizing:border-box;margin:0}
@@ -17,6 +24,7 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #home{height:100%;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:20px;max-width:440px;margin:auto;padding:32px 24px}
 #home h1{font-size:40px;line-height:1.05;letter-spacing:-.02em}
+#home img{border-radius:26px}
 #home p{color:var(--dim)}
 .main{background:var(--accent);color:var(--ink);font-weight:650;padding:16px 20px;border-radius:14px;width:100%}
 .main:disabled{opacity:.6}
@@ -83,7 +91,8 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 </head>
 <body>
 <main id="home">
-  <h1>Karşı Karşıya</h1>
+  <img src="simge.svg" alt="N ve A harfli kalp" width="112" height="112">
+  <h1>Sevgilimle</h1>
   <p id="intro"></p>
   <p id="homeErr" class="err" role="alert" hidden></p>
   <button id="join" class="main"></button>
@@ -814,7 +823,7 @@ drawQuality();
 $("hq").onclick = () => show("sheet", true);
 $("sheetClose").onclick = () => { show("sheet", false); poke(); };
 $("share").onclick = async () => {
-  if (navigator.share) { try { await navigator.share({ title: "Görüntülü görüşme", url: location.href }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  if (navigator.share) { try { await navigator.share({ title: "Sevgilimle", url: location.href }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(location.href); note("Link kopyalandı"); }
   catch (_) { note("Aşağıdaki linke basılı tutup kopyala."); }
 };
