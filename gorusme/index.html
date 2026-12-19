@@ -64,6 +64,9 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 #sheet dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px;font-size:14px;font-variant-numeric:tabular-nums}
 #sheet dt{color:var(--dim)}#sheet dd{margin:0;text-align:right}
 #sheetClose{width:100%;padding:13px;border-radius:14px;background:rgba(255,255,255,.1)}
+#ask{position:absolute;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(100% - 40px),360px);background:var(--panel);border-radius:26px;padding:22px;text-align:center;box-shadow:0 12px 50px rgba(0,0,0,.6)}
+#ask h2{font-size:20px;margin-bottom:6px}#ask p{color:#d5e0de;margin-bottom:16px}
+#ask .plain{text-decoration:none;margin-top:4px}
 #chat{z-index:8;position:fixed;right:0;top:0;width:min(100%,380px);height:var(--vh,100%);background:var(--panel);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #chat header{display:flex;justify-content:space-between;align-items:center;padding:10px 8px 10px 16px;border-bottom:1px solid var(--line);font-weight:650}
 #chat header button{background:none;padding:12px}
@@ -107,7 +110,14 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
     <h2>Görüntü</h2><div id="opts"></div>
     <h2>Ses</h2><div id="sounds"></div>
     <dl><dt>Kameran</dt><dd id="qCam">–</dd><dt>Giden</dt><dd id="qOut">–</dd><dt>Gelen</dt><dd id="qIn">–</dd><dt>Gürültü engelleme</dt><dd id="qMic">–</dd></dl>
+    <button id="move" class="opt">Diğer cihazıma geç <small>linki gönder</small></button>
     <button id="sheetClose">Kapat</button>
+  </div>
+  <div id="ask" role="alertdialog" aria-labelledby="askTitle" aria-describedby="askText" hidden>
+    <h2 id="askTitle">Başka bir cihaz bağlanıyor</h2>
+    <p id="askText">Bu senin diğer cihazınsa görüşmeyi ona aktarabilirsin. Bu cihaz kapanır, görüşme orada sürer.</p>
+    <button id="askYes" class="main">Benim, oraya aktar</button>
+    <button id="askNo" class="plain">Benim değil</button>
   </div>
   <aside id="chat" aria-label="Mesajlar" hidden>
     <header>Mesajlar <button id="chatClose">Kapat</button></header>
@@ -156,6 +166,10 @@ let sound = "clean", mic = null, quality = "4k", facing = "user", micOn = true, 
 let peerCam = true, lock = null, last = null, noteTimer = 0;
 let swapped = false, corner = "tr", since = 0, idleTimer = 0, lastOut = null;
 const whole = { mine: false, theirs: false };
+// Aynı kişinin cihazları ortak bir anahtar taşır; ilk aktarım onaylanınca paylaşılır.
+let owner = random(20), knock = null, carry = null;
+function adopt(k) { if (/^[a-z0-9]{20}$/.test(k || "")) { owner = k; try { localStorage.setItem("sahip", k); } catch (_) {} } }
+try { adopt(localStorage.getItem("sahip") || owner); } catch (_) {}
 try { const q = localStorage.getItem("kalite"); if (QUALITY[q]) quality = q; const a = localStorage.getItem("ses"); if (SOUND[a]) sound = a; } catch (_) {}
 
 // Görüntü bulanık başlamasın: ilk hız tahmini 300 kb/sn yerine 3 Mb/sn (sonra ağa göre ayarlanır).
@@ -471,17 +485,67 @@ function waiting() {
   cover("Karşı taraf bekleniyor", "Linki görüşmek istediğin kişiye gönder. Aynı linki sonra tekrar kullanabilirsiniz.", true);
 }
 function incoming(dc) {
-  if (link && link.live && link.token !== (dc.metadata || {}).token) {
-    dc.on("open", () => { dc.send({ t: "full" }); setTimeout(() => dc.close(), 1000); });
+  const m = dc.metadata || {};
+  if (link && link.live && link.token !== m.token) {
+    dc.on("open", () => visitor(dc, m));
     return;
   }
-  const old = link;
-  setLink(dc, (dc.metadata || {}).token);
-  if (old) { try { old.mc && old.mc.close(); old.dc.close(); } catch (_) {} }
-  dc.on("open", () => dc.send({ t: "ok" }));
+  admit(dc, m);
 }
+function admit(dc, m) {
+  const old = link;
+  setLink(dc, m.token); link.owner = m.owner;
+  if (old) setTimeout(() => { try { old.mc && old.mc.close(); old.dc.close(); } catch (_) {} }, 400);
+  const ok = () => dc.send({ t: "ok" });
+  if (dc.open) ok(); else dc.on("open", ok);
+}
+
+/* ---------- Cihaz değiştirme ----------
+   Oda iki kişilik kalır. Üçüncü cihaz içeridekilerden birinin yerine geçer:
+   tanınan cihaz hemen, tanınmayan içeriden onayla veya biri çıkınca. */
+function visitor(dc, m) {
+  if (!inCall || !link || !link.live) { if (inCall && isHost) admit(dc, m); else dc.close(); return; }
+  const mine = !!m.owner && m.owner === owner, theirs = !!m.owner && m.owner === link.owner;
+  if (mine && !theirs) return handOver(dc);
+  if (theirs && !mine) return replaceGuest(dc, m);
+  if (knock) { dc.send({ t: "full" }); setTimeout(() => dc.close(), 1000); return; }
+  const k = knock = { dc, m, no: 0, timer: setTimeout(() => refuse(k), 90000) };
+  dc.on("close", () => { if (k === knock) endKnock(); });
+  dc.send({ t: "wait" }); say({ t: "knock" }); show("ask", true);
+}
+function endKnock() {
+  const k = knock; knock = null;
+  if (k) { clearTimeout(k.timer); say({ t: "unknock" }); }
+  show("ask", false); return k;
+}
+function refuse(k) {
+  if (k !== knock) return;
+  endKnock(); k.dc.send({ t: "full" }); setTimeout(() => k.dc.close(), 1000);
+}
+// Karşı tarafın yeni cihazı eskisinin yerine geçer; görüşme burada sürer.
+function replaceGuest(dc, m) {
+  say({ t: "moved" }); carry = { since, at: Date.now() };
+  note("Karşı taraf cihaz değiştiriyor…", 0);
+  admit(dc, m);
+}
+// Bu cihaz yerini kendi diğer cihazına bırakır.
+function handOver(dc) {
+  dc.send({ t: "take", owner }); say({ t: "handoff" });
+  setTimeout(() => { if (inCall) hangUp(MOVED); }, 250);
+}
+const MOVED = "Görüşme diğer cihazına aktarıldı. Geri almak için görüşmeye katıl.";
+$("askYes").onclick = () => {
+  show("ask", false);
+  if (!isHost) { say({ t: "give", owner }); return; }
+  const k = knock; knock = null; if (!k) return;
+  clearTimeout(k.timer); handOver(k.dc);
+};
+$("askNo").onclick = () => {
+  show("ask", false);
+  if (!isHost) say({ t: "deny" }); else if (knock && ++knock.no > 1) refuse(knock);
+};
 function callHost() {
-  setLink(peer.connect(PREFIX + room, { serialization: "json", reliable: true, metadata: { token: me } }));
+  setLink(peer.connect(PREFIX + room, { serialization: "json", reliable: true, metadata: { token: me, owner } }));
 }
 function setLink(dc, token) {
   if (link) clearTimeout(link.timer);
@@ -507,7 +571,7 @@ function media(mc) {
     const st = pc.iceConnectionState;
     if (st === "connected" || st === "completed") {
       if (!l.live) {
-        l.live = true; failures = 0; last = lastOut = null; since = Date.now(); swapped = false; clearTimeout(l.timer);
+        l.live = true; failures = 0; last = lastOut = null; since = carry && Date.now() - carry.at < 30000 ? carry.since : Date.now(); carry = null; swapped = false; clearTimeout(l.timer);
         tune(); sendState(); note("Bağlandı", 1500);
       } else note("");
       paint();
@@ -517,22 +581,38 @@ function media(mc) {
   pc.addEventListener("iceconnectionstatechange", state); state();
   mc.on("close", () => lost(l));
 }
-function lost(l) {
+function lost(l, wait = 1000) {
   if (!link || l !== link) return;
   link = null; clearTimeout(l.timer);
   try { l.mc && l.mc.close(); l.dc.close(); } catch (_) {}
   if (!inCall) return;
-  note(""); show("stats", false); layout();
+  note(""); show("stats", false); show("ask", false); layout();
+  if (isHost && knock && peer && !peer.destroyed) { const k = endKnock(); if (k.dc.open) { cover("Bağlanılıyor…", ""); admit(k.dc, k.m); return; } }
   if (isHost && peer && !peer.destroyed && peer.open) waiting();
-  else { cover("Yeniden bağlanılıyor…", ""); retry(1000); }
+  else { cover("Yeniden bağlanılıyor…", ""); retry(wait); }
 }
 function receive(d, l) {
   if (!d || typeof d !== "object") return;
   if (d.t === "ok" && !isHost && !l.mc) {
     const mc = peer.call(PREFIX + room, stream, { sdpTransform: betterAudio });
     if (mc) media(mc);
-  } else if (d.t === "full" && !isHost) {
-    hangUp("Bu odada zaten iki kişi var.");
+  } else if (d.t === "wait" && !isHost) {
+    clearTimeout(l.timer); failures = 0;
+    cover("Görüşmede iki kişi var", "Diğer cihazında “Benim, oraya aktar”a dokun veya oradaki görüşmeyi kapat. Görüşme burada devam edecek.");
+  } else if (d.t === "take" && !isHost) {
+    adopt(d.owner); lost(l, 900); cover("Görüşme bu cihaza alınıyor…", "");
+  } else if (d.t === "pair" && !isHost) adopt(d.owner);
+  else if (d.t === "handoff") {
+    carry = { since, at: Date.now() }; lost(l, 1100); cover("Karşı taraf cihaz değiştiriyor…", "Birkaç saniye içinde devam edecek.");
+  } else if (d.t === "moved" && !isHost) hangUp(MOVED);
+  else if (d.t === "knock" && !isHost) show("ask", true);
+  else if (d.t === "unknock" && !isHost) show("ask", false);
+  else if (d.t === "give" && isHost && knock) {
+    const k = knock; knock = null; clearTimeout(k.timer); show("ask", false);
+    if (k.dc.open) { k.dc.send({ t: "pair", owner: d.owner }); k.m.owner = d.owner; replaceGuest(k.dc, k.m); }
+  } else if (d.t === "deny" && isHost && knock) { if (++knock.no > 1) refuse(knock); }
+  else if (d.t === "full" && !isHost) {
+    hangUp("Bu odada zaten iki kişi var ve aktarım onaylanmadı.");
   } else if (d.t === "bye") { lost(l); note("Karşı taraf görüşmeden ayrıldı."); }
   else if (d.t === "state") { peerCam = !!d.cam; paint(); if (!d.mic) note("Karşı tarafın mikrofonu kapalı."); }
   else if (d.t === "msg" && typeof d.text === "string") {
@@ -563,7 +643,7 @@ async function enter() {
   layout(); keepAwake(); connect();
 }
 function hangUp(message) {
-  say({ t: "bye" });
+  say({ t: "bye" }); if (knock) { clearTimeout(knock.timer); knock = null; } carry = null;
   inCall = false; const p = peer, l = link;
   clearTimeout(retryTimer); if (l) clearTimeout(l.timer);
   link = null; peer = null; gen++;
@@ -571,7 +651,7 @@ function hangUp(message) {
   stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); closeMic(); stream = null;
   $("remote").srcObject = $("me").srcObject = null;
   if (lock) { lock.release().catch(() => {}); lock = null; }
-  note(""); show("stats", false); show("chat", false); show("sheet", false); show("call", false); show("home", true); readRoom();
+  note(""); show("stats", false); show("chat", false); show("sheet", false); show("ask", false); show("call", false); show("home", true); readRoom();
   if (typeof message === "string") { $("homeErr").textContent = message; show("homeErr", true); }
 }
 async function keepAwake() {
@@ -772,6 +852,7 @@ $("share").onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); note("Link kopyalandı"); }
   catch (_) { note("Aşağıdaki linke basılı tutup kopyala."); }
 };
+$("move").onclick = () => { show("sheet", false); $("share").onclick(); poke(); note("Linki diğer cihazında aç, görüşme oraya geçer.", 6000); };
 $("chatBtn").onclick = () => { show("chat", true); unread = 0; badge(); note(""); $("log").scrollTop = 1e9; };
 $("chatClose").onclick = () => { show("chat", false); poke(); };
 $("send").onsubmit = e => {
