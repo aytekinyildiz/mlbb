@@ -22,29 +22,49 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 .main:disabled{opacity:.6}
 .plain{background:none;color:var(--text);text-decoration:underline;padding:12px;width:100%}
 .err{color:#ffb3b0!important}
-#call{position:fixed;inset:0;background:#080d0e}
-#remote{width:100%;height:100%;object-fit:cover;background:#080d0e}
-#remote.fit{object-fit:contain}
-#cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px 24px 120px;background:var(--bg)}
-#cover h2{font-size:24px}
-#cover p{color:var(--dim);max-width:340px}
+#call{position:fixed;inset:0;background:#080d0e;overflow:hidden;--t:calc(12px + env(safe-area-inset-top));--b:env(safe-area-inset-bottom);user-select:none;-webkit-user-select:none}
+.view{position:absolute;overflow:hidden;background:#182528;touch-action:manipulation}
+.view video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.view.fit video{object-fit:contain}
+.view.mirror video{transform:scaleX(-1)}
+.view span{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:8px;background:#182528;color:var(--dim)}
+.view.nocam span{display:flex}
+.view.big{inset:0;z-index:1}
+.view.small{z-index:4;width:var(--w,110px);height:var(--h,196px);border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:none;cursor:grab;font-size:13px}
+.view.small.tr{right:calc(12px + env(safe-area-inset-right));top:var(--t)}
+.view.small.tl{left:calc(12px + env(safe-area-inset-left));top:var(--t)}
+.view.small.br{right:calc(12px + env(safe-area-inset-right));bottom:calc(112px + var(--b))}
+.view.small.bl{left:calc(12px + env(safe-area-inset-left));bottom:calc(112px + var(--b))}
+.idle .view.small.br,.idle .view.small.bl{bottom:calc(16px + var(--b))}
+#cover{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;text-align:center;padding:24px 24px calc(136px + var(--b));background:linear-gradient(rgba(8,13,14,.1) 25%,rgba(8,13,14,.88) 72%)}
+#cover h2{font-size:26px;letter-spacing:-.01em}
+#cover p{color:#d5e0de;max-width:340px}
 #cover .main{max-width:300px}
-#linkText{font-size:14px;word-break:break-all;user-select:all;-webkit-user-select:all}
-#me{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:clamp(92px,20vw,200px);max-height:34vh;border-radius:14px;object-fit:cover;background:var(--panel);border:1px solid var(--line)}
-#me.mirror{transform:scaleX(-1)}
-#me.off{opacity:.25}
-#stats{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));background:rgba(16,26,28,.8);padding:6px 10px;border-radius:10px;font-size:13px;font-variant-numeric:tabular-nums;max-width:55vw}
-#note{position:absolute;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-size:15px;width:max-content;max-width:88vw;text-align:center}
-#bar{position:absolute;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;padding:0 10px}
-#bar button{position:relative;width:54px;height:54px;flex:0 1 54px;border-radius:50%;background:rgba(39,57,61,.94);display:grid;place-items:center}
+#linkText{font-size:13px;word-break:break-all;user-select:all;-webkit-user-select:all}
+#stats{position:absolute;z-index:3;left:50%;top:var(--t);transform:translateX(-50%);background:rgba(16,26,28,.72);padding:6px 12px;border-radius:16px;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;transition:opacity .25s}
+.pip-tr #stats{left:calc(12px + env(safe-area-inset-left));transform:none}
+.pip-tl #stats{left:auto;right:calc(12px + env(safe-area-inset-right));transform:none}
+#note{position:absolute;z-index:6;left:50%;bottom:calc(116px + var(--b));transform:translateX(-50%);background:var(--panel);padding:10px 16px;border-radius:14px;font-size:15px;width:max-content;max-width:88vw;text-align:center}
+#bar{position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--b));width:min(calc(100% - 20px),430px);display:flex;justify-content:space-between;gap:6px;padding:12px;border-radius:38px;background:rgba(30,44,47,.78);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);transition:opacity .25s,visibility .25s}
+.idle #bar,.idle #stats{opacity:0;visibility:hidden}
+#bar button{position:relative;width:52px;height:52px;flex:0 1 52px;min-width:0;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.15);display:grid;place-items:center;padding:0}
 #bar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #bar button .slash{display:none}
 #bar button.off{background:var(--text);color:var(--bg)}
 #bar button.off .slash{display:block}
 #bar #end{background:var(--red);color:#fff}
-#bar #hq{font-size:13px;font-weight:700}
-#badge{position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:var(--ink);font-size:12px;font-weight:700;line-height:20px;padding:0 5px}
-#chat{position:fixed;right:0;top:0;width:min(100%,380px);height:var(--vh,100%);background:var(--panel);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#bar #hq{font-size:14px;font-weight:700}
+#badge{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:var(--ink);font-size:12px;font-weight:700;line-height:20px;padding:0 5px}
+#sheet{position:absolute;z-index:7;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--b));width:min(calc(100% - 20px),430px);max-height:80%;overflow:auto;background:var(--panel);border-radius:26px;padding:18px}
+#sheet h2{font-size:19px;margin-bottom:8px}
+#sheet .opt{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;padding:13px 12px;border-radius:14px}
+#sheet .opt small{color:var(--dim);font-size:14px}
+#sheet .opt[aria-pressed=true]{background:var(--accent);color:var(--ink);font-weight:650}
+#sheet .opt[aria-pressed=true] small{color:var(--ink)}
+#sheet dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px;font-size:14px;font-variant-numeric:tabular-nums}
+#sheet dt{color:var(--dim)}#sheet dd{margin:0;text-align:right}
+#sheetClose{width:100%;padding:13px;border-radius:14px;background:rgba(255,255,255,.1)}
+#chat{z-index:8;position:fixed;right:0;top:0;width:min(100%,380px);height:var(--vh,100%);background:var(--panel);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #chat header{display:flex;justify-content:space-between;align-items:center;padding:10px 8px 10px 16px;border-bottom:1px solid var(--line);font-weight:650}
 #chat header button{background:none;padding:12px}
 #log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
@@ -65,24 +85,29 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 </main>
 
 <section id="call" hidden>
-  <video id="remote" autoplay playsinline></video>
+  <div id="theirs" class="view" hidden><video id="remote" autoplay playsinline></video><span>Kamera kapalı</span></div>
+  <div id="mine" class="view big mirror"><video id="me" autoplay playsinline muted></video><span>Kameran kapalı</span></div>
   <div id="cover">
     <h2 id="coverTitle" role="status"></h2>
     <p id="coverText"></p>
     <button id="share" class="main" hidden>Linki gönder</button>
     <p id="linkText" hidden></p>
   </div>
-  <video id="me" class="mirror" autoplay playsinline muted></video>
   <div id="stats" hidden></div>
   <div id="note" role="status" hidden></div>
   <nav id="bar">
     <button id="mic" aria-label="Mikrofon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M3 3l18 18"/></svg></button>
     <button id="cam" aria-label="Kamera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 11l7-4v10l-7-4"/><path class="slash" d="M3 3l18 18"/></svg></button>
     <button id="flip" aria-label="Ön/arka kamera değiştir"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg></button>
-    <button id="hq" aria-label="Görüntü kalitesi">1080</button>
+    <button id="hq" aria-label="Görüntü kalitesi">4K</button>
     <button id="chatBtn" aria-label="Mesajlar"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="badge" hidden></span></button>
     <button id="end" aria-label="Görüşmeyi bitir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </nav>
+  <div id="sheet" role="dialog" aria-label="Görüntü kalitesi" hidden>
+    <h2>Görüntü kalitesi</h2><div id="opts"></div>
+    <dl><dt>Kameran</dt><dd id="qCam">–</dd><dt>Giden</dt><dd id="qOut">–</dd><dt>Gelen</dt><dd id="qIn">–</dd></dl>
+    <button id="sheetClose">Kapat</button>
+  </div>
   <aside id="chat" aria-label="Mesajlar" hidden>
     <header>Mesajlar <button id="chatClose">Kapat</button></header>
     <div id="log" aria-live="polite"></div>
@@ -107,9 +132,11 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 const ICE_SERVERS = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }
 ];
+// steps: kameradan sırayla istenen ayarlar; cihaz ilkini veremezse sonrakine geçilir.
 const QUALITY = {
-  1080: { w: 1920, h: 1080, bitrate: 6000000 },
-  720:  { w: 1280, h: 720,  bitrate: 2500000 }
+  "4k":   { label: "4K", name: "En yüksek", hint: "4K · 60 fps", bitrate: 25000000, steps: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 60], [1920, 1080, 60]] },
+  "1080": { label: "HD", name: "Akıcı", hint: "1080p · 60 fps", bitrate: 10000000, steps: [[1920, 1080, 60], [1920, 1080, 30]] },
+  "720":  { label: "SD", name: "Veri tasarrufu", hint: "720p · 30 fps", bitrate: 2500000, steps: [[1280, 720, 30]] }
 };
 const AUDIO_BITRATE = 96000;
 /* ================================= */
@@ -119,8 +146,29 @@ const PREFIX = "karsikarsiya-";
 const me = random(12);
 let room = "", stream = null, peer = null, link = null, isHost = false;
 let gen = 0, retryTimer = 0, failures = 0, inCall = false, busy = false;
-let quality = 1080, facing = "user", micOn = true, camOn = true, unread = 0;
+let quality = "4k", facing = "user", micOn = true, camOn = true, unread = 0;
 let peerCam = true, lock = null, last = null, noteTimer = 0;
+let swapped = false, corner = "tr", since = 0, idleTimer = 0, lastOut = null;
+const whole = { mine: false, theirs: false };
+try { const q = localStorage.getItem("kalite"); if (QUALITY[q]) quality = q; } catch (_) {}
+
+// Görüntü bulanık başlamasın: ilk hız tahmini 300 kb/sn yerine 3 Mb/sn (sonra ağa göre ayarlanır).
+function fastStart(sdp) {
+  return sdp.split(/(?=^m=)/m).map(part => {
+    if (!part.startsWith("m=video")) return part;
+    return part.replace(/^a=rtpmap:(\d+) (VP8|VP9|H264|H265|AV1)\/90000\r\n/gim, (line, pt) =>
+      new RegExp("^a=fmtp:" + pt + " ", "m").test(part) ? line : line + "a=fmtp:" + pt + " x-google-start-bitrate=3000\r\n")
+      .replace(/^a=fmtp:(\d+) (?!apt=|x-google)([^\r\n]*)/gm, "a=fmtp:$1 $2;x-google-start-bitrate=3000");
+  }).join("");
+}
+// Uzak taraf H.264 için düşük seviye (3.1) bildirse de 4K/60'a kadar göndermeye izin ver.
+if (window.RTCPeerConnection) {
+  const set = RTCPeerConnection.prototype.setRemoteDescription;
+  RTCPeerConnection.prototype.setRemoteDescription = function (d) {
+    if (d && d.sdp) d = { type: d.type, sdp: fastStart(d.sdp.replace(/(profile-level-id=[0-9a-f]{4})[0-9a-f]{2}/gi, (_, p) => p + "34")) };
+    return set.call(this, d);
+  };
+}
 
 function random(n) {
   const a = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -149,19 +197,31 @@ function readRoom() {
 }
 
 /* ---------- Kamera ve mikrofon ---------- */
-const videoWish = () => ({
-  facingMode: facing,
-  width: { ideal: QUALITY[quality].w }, height: { ideal: QUALITY[quality].h },
-  frameRate: { ideal: 30, max: 30 }
-});
+const videoWish = () => {
+  const [w, h, fps] = QUALITY[quality].steps[0];
+  return { facingMode: facing, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps, max: 60 } };
+};
+// Kamera hedefin altında açıldıysa destekleyebildiği en iyi adımı ister.
+async function boost(track) {
+  for (const [w, h, fps] of QUALITY[quality].steps) {
+    const ok = () => { const s = track.getSettings(); return s.width * s.height >= w * h * .95 && (s.frameRate || 0) >= fps - 2; };
+    if (ok()) return;
+    try {
+      await track.applyConstraints({ facingMode: facing, width: { min: w, ideal: w }, height: { min: h, ideal: h }, frameRate: { min: fps - 5, ideal: fps } });
+      if (ok()) return;
+    } catch (_) {}
+  }
+}
 async function openMedia() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
     throw new Error("Kamera bu sayfada kullanılamıyor. Sayfayı https adresinden, Safari veya Chrome ile aç.");
   try {
-    return await navigator.mediaDevices.getUserMedia({
+    const s = await navigator.mediaDevices.getUserMedia({
       video: videoWish(),
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
     });
+    await boost(s.getVideoTracks()[0]);
+    return s;
   } catch (e) {
     throw new Error({
       NotAllowedError: "Kamera ve mikrofon izni verilmedi. Tarayıcı ayarlarından izin verip tekrar dene.",
@@ -180,6 +240,7 @@ async function replaceCamera() {
   if (old) { old.onended = null; old.stop(); stream.removeTrack(old); }
   const fresh = await navigator.mediaDevices.getUserMedia({ video: videoWish() });
   const track = fresh.getVideoTracks()[0];
+  await boost(track);
   if (!inCall) { track.stop(); return; }
   stream.addTrack(track);
   prepareVideo(track);
@@ -191,7 +252,7 @@ function prepareVideo(track) {
   track.onended = () => { if (inCall) changeCamera(() => {}); };
   $("me").srcObject = stream;
   const f = track.getSettings().facingMode;
-  $("me").classList.toggle("mirror", (f || facing) !== "environment");
+  $("mine").classList.toggle("mirror", (f || facing) !== "environment");
 }
 async function changeCamera(change, undo) {
   if (busy || !inCall) return; busy = true;
@@ -212,6 +273,7 @@ async function tune() {
     const p = s.getParameters();
     if (!p.encodings || !p.encodings.length) return;
     p.encodings[0].maxBitrate = rate;
+    if (kind === "video") p.encodings[0].maxFramerate = 60;
     Object.assign(p, extra);
     try { await s.setParameters(p); } catch (_) {}
   };
@@ -287,7 +349,7 @@ function attach(p) {
   });
 }
 function waiting() {
-  peerCam = true; show("stats", false); $("remote").srcObject = null;
+  peerCam = true; show("stats", false); $("remote").srcObject = null; layout();
   cover("Karşı taraf bekleniyor", "Linki görüşmek istediğin kişiye gönder. Aynı linki sonra tekrar kullanabilirsiniz.", true);
 }
 function incoming(dc) {
@@ -328,7 +390,7 @@ function media(mc) {
     const st = pc.iceConnectionState;
     if (st === "connected" || st === "completed") {
       if (!l.live) {
-        l.live = true; failures = 0; last = null; clearTimeout(l.timer);
+        l.live = true; failures = 0; last = lastOut = null; since = Date.now(); swapped = false; clearTimeout(l.timer);
         tune(); sendState(); note("Bağlandı", 1500);
       } else note("");
       paint();
@@ -343,7 +405,7 @@ function lost(l) {
   link = null; clearTimeout(l.timer);
   try { l.mc && l.mc.close(); l.dc.close(); } catch (_) {}
   if (!inCall) return;
-  note(""); show("stats", false);
+  note(""); show("stats", false); layout();
   if (isHost && peer && !peer.destroyed && peer.open) waiting();
   else { cover("Yeniden bağlanılıyor…", ""); retry(1000); }
 }
@@ -364,8 +426,9 @@ function receive(d, l) {
 function say(d) { if (link && link.dc.open) { link.dc.send(d); return true; } return false; }
 const sendState = () => say({ t: "state", cam: camOn, mic: micOn });
 function paint() {
+  $("theirs").classList.toggle("nocam", !peerCam);
   if (!link || !link.live) return;
-  if (peerCam) show("cover", false); else cover("Karşı tarafın kamerası kapalı", "Ses açık, konuşmaya devam edebilirsiniz.");
+  show("cover", false); layout(); poke();
 }
 
 /* ---------- Görüşmeye giriş ve çıkış ---------- */
@@ -376,10 +439,10 @@ async function enter() {
   $("join").disabled = false;
   if (!room) { room = random(16); history.replaceState(null, "", "#" + room); }
   inCall = true; micOn = camOn = true; failures = 0; unread = 0; badge(); $("log").textContent = "";
-  $("mic").classList.remove("off"); $("cam").classList.remove("off"); $("me").classList.remove("off");
+  $("mic").classList.remove("off"); $("cam").classList.remove("off"); $("mine").classList.remove("nocam"); swapped = false; corner = "tr"; whole.mine = whole.theirs = false;
   show("home", false); show("call", true);
   prepareVideo(stream.getVideoTracks()[0]);
-  keepAwake(); connect();
+  layout(); keepAwake(); connect();
 }
 function hangUp(message) {
   say({ t: "bye" });
@@ -390,36 +453,51 @@ function hangUp(message) {
   stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null;
   $("remote").srcObject = $("me").srcObject = null;
   if (lock) { lock.release().catch(() => {}); lock = null; }
-  note(""); show("stats", false); show("chat", false); show("call", false); show("home", true); readRoom();
+  note(""); show("stats", false); show("chat", false); show("sheet", false); show("call", false); show("home", true); readRoom();
   if (typeof message === "string") { $("homeErr").textContent = message; show("homeErr", true); }
 }
 async function keepAwake() {
   try { if (navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (_) {}
 }
 
-/* ---------- Kalite göstergesi ---------- */
+/* ---------- Süre ve kalite göstergesi ---------- */
+const shape = (w, h, fps) => (w ? Math.min(w, h) + "p · " : "") + Math.round(fps || 0) + " fps";
+const WHY = { bandwidth: " (internet sınırlıyor)", cpu: " (cihaz sınırlıyor)" };
 setInterval(async () => {
-  const l = link; if (!l || !l.live) return;
+  if (!inCall) return;
+  const t = stream.getVideoTracks()[0], c = t && t.getSettings();
+  if (c) $("qCam").textContent = shape(c.width, c.height, c.frameRate);
+  const l = link;
+  if (!l || !l.live) { $("qOut").textContent = $("qIn").textContent = "–"; return; }
+  const sec = Math.floor((Date.now() - since) / 1000), two = n => String(n).padStart(2, "0");
+  $("stats").textContent = (sec >= 3600 ? Math.floor(sec / 3600) + ":" : "") + two(Math.floor(sec / 60) % 60) + ":" + two(sec % 60) + (l.info || "");
+  show("stats", true);
+  if (sec % 2) return;
   let r; try { r = await l.mc.peerConnection.getStats(); } catch (_) { return; }
   if (l !== link) return;
-  let v = null, rtt = null;
+  let v = null, o = null;
   r.forEach(s => {
-    if (s.type === "inbound-rtp" && (s.kind || s.mediaType) === "video") v = s;
-    if (s.type === "candidate-pair" && s.nominated && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime;
+    if ((s.kind || s.mediaType) !== "video") return;
+    if (s.type === "inbound-rtp") v = s;
+    if (s.type === "outbound-rtp" && (!o || s.bytesSent > o.bytesSent)) o = s;
   });
-  if (!v) return;
-  const now = { b: v.bytesReceived, f: v.framesDecoded, t: v.timestamp };
-  if (last && now.t > last.t) {
-    const dt = (now.t - last.t) / 1000;
-    const parts = [];
-    if (v.frameWidth) parts.push(v.frameWidth + "×" + v.frameHeight);
-    parts.push(Math.max(0, Math.round((now.f - last.f) / dt)) + " fps",
-      Math.max(0, (now.b - last.b) * 8 / dt / 1e6).toFixed(1) + " Mb/sn");
-    if (rtt != null) parts.push(Math.round(rtt * 1000) + " ms");
-    $("stats").textContent = parts.join(" · "); show("stats", peerCam);
+  const rate = (s, before, b, f) => {
+    const now = { b: s[b] || 0, f: s[f] || 0, t: s.timestamp };
+    const dt = before ? (now.t - before.t) / 1000 : 0;
+    now.fps = dt > 0 ? Math.max(0, (now.f - before.f) / dt) : 0;
+    now.mb = dt > 0 ? (Math.max(0, now.b - before.b) * 8 / dt / 1e6).toFixed(1) + " Mb/sn" : "";
+    return now;
+  };
+  if (v) {
+    last = rate(v, last, "bytesReceived", "framesDecoded");
+    const w = v.frameWidth || $("remote").videoWidth, h = v.frameHeight || $("remote").videoHeight;
+    if (last.mb) { $("qIn").textContent = shape(w, h, last.fps) + " · " + last.mb; l.info = w && peerCam ? " · " + shape(w, h, last.fps) : ""; }
   }
-  last = now;
-}, 2000);
+  if (o) {
+    lastOut = rate(o, lastOut, "bytesSent", "framesEncoded");
+    if (lastOut.mb) $("qOut").textContent = shape(o.frameWidth, o.frameHeight, lastOut.fps) + " · " + lastOut.mb + (WHY[o.qualityLimitationReason] || "");
+  }
+}, 1000);
 
 /* ---------- Arayüz ---------- */
 function badge() { $("badge").textContent = unread > 9 ? "9+" : unread; show("badge", unread > 0); }
@@ -427,12 +505,91 @@ function addMessage(text, mine) {
   const d = document.createElement("div"); d.textContent = text; if (mine) d.className = "mine";
   $("log").append(d); $("log").scrollTop = $("log").scrollHeight;
 }
-function fit() {
-  const v = $("remote"); if (!v.videoWidth) return;
-  v.classList.toggle("fit", (v.videoWidth > v.videoHeight) !== (innerWidth > innerHeight));
+const VIDEO = { mine: "me", theirs: "remote" };
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+// Hangi görüntü büyük, hangisi küçük: tek yerden yerleştirilir.
+function layout(animate = true) {
+  const live = !!(link && link.live), big = !live || swapped ? "mine" : "theirs";
+  const before = {};
+  for (const id in VIDEO) if (!$(id).hidden) before[id] = $(id).getBoundingClientRect();
+  show("theirs", live);
+  $("call").classList.remove("pip-tr", "pip-tl", "pip-br", "pip-bl");
+  if (live) $("call").classList.add("pip-" + corner);
+  for (const id in VIDEO) {
+    const el = $(id), v = $(VIDEO[id]), small = id !== big;
+    const ar = v.videoWidth ? v.videoWidth / v.videoHeight : 9 / 16;
+    const w = ar < 1 ? Math.min(Math.max(innerWidth * .29, 96), 170) : Math.min(Math.max(innerWidth * .4, 140), 280);
+    el.style.setProperty("--w", Math.round(w) + "px"); el.style.setProperty("--h", Math.round(w / ar) + "px");
+    el.style.transform = "";
+    el.classList.remove("tr", "tl", "br", "bl");
+    el.classList.toggle("big", !small); el.classList.toggle("small", small);
+    if (small) { el.classList.add(corner); el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-label", "Bu görüntüyü büyüt"); }
+    else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
+    const mismatch = !!v.videoWidth && (ar > 1) !== (innerWidth > innerHeight);
+    el.classList.toggle("fit", !small && mismatch !== whole[id]);
+    const a = before[id], b = el.getBoundingClientRect();
+    if (animate && !calm.matches && a && b.width && a.width && el.animate &&
+        (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) > 2))
+      el.animate([{ transformOrigin: "0 0", transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})` },
+        { transformOrigin: "0 0", transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  nudge();
 }
-$("remote").addEventListener("resize", fit); $("remote").addEventListener("loadedmetadata", fit);
-addEventListener("resize", fit);
+// Safari, boyut değişince videoyu bazen eski ölçüsünde çiziyor; yeniden ölçmeye zorlar.
+let nudgeTimer = 0;
+function nudge() {
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(() => {
+    for (const id in VIDEO) { const v = $(VIDEO[id]); v.style.width = "calc(100% + 1px)"; requestAnimationFrame(() => requestAnimationFrame(() => { v.style.width = ""; })); }
+  }, 320);
+}
+function swap() { swapped = !swapped; layout(); poke(); }
+// Görüşme sırasında düğmeler bir süre sonra gizlenir.
+function poke() {
+  clearTimeout(idleTimer); $("call").classList.remove("idle");
+  idleTimer = setTimeout(() => {
+    if (link && link.live && $("sheet").hidden && $("chat").hidden) $("call").classList.add("idle");
+  }, 5000);
+}
+let lastTap = 0, smallAt = 0;
+for (const id in VIDEO) {
+  const el = $(id); let drag = null;
+  el.addEventListener("pointerdown", e => {
+    if (!el.classList.contains("small") || drag) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  el.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 8) drag.moved = true;
+    if (drag.moved) el.style.transform = `translate(${dx}px,${dy}px)`;
+  });
+  const drop = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; smallAt = Date.now();
+    if (!el.classList.contains("small")) return;
+    if (d.moved) {
+      const r = el.getBoundingClientRect();
+      corner = (r.top + r.height / 2 < innerHeight / 2 ? "t" : "b") + (r.left + r.width / 2 < innerWidth / 2 ? "l" : "r");
+      layout();
+    } else if (e.type === "pointerup") swap();
+  };
+  el.addEventListener("pointerup", drop); el.addEventListener("pointercancel", drop);
+  el.addEventListener("keydown", e => { if (el.classList.contains("small") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); swap(); } });
+  // Büyük görüntü: bir dokunuş düğmeleri gösterir/gizler, çift dokunuş tüm kareyi sığdırır.
+  el.addEventListener("click", () => {
+    if (!el.classList.contains("big") || Date.now() - smallAt < 400 || !link || !link.live) return;
+    const now = Date.now();
+    if (now - lastTap < 320) { whole[id] = !whole[id]; layout(false); lastTap = 0; } else lastTap = now;
+    if ($("call").classList.contains("idle")) poke(); else { clearTimeout(idleTimer); $("call").classList.add("idle"); }
+  });
+  const v = $(VIDEO[id]);
+  v.addEventListener("resize", () => inCall && layout(false));
+  v.addEventListener("loadedmetadata", () => inCall && layout(false));
+}
+addEventListener("resize", () => inCall && layout(false));
+$("bar").addEventListener("click", poke); $("bar").addEventListener("focusin", poke);
 $("call").addEventListener("click", () => {
   const v = $("remote"); if (v.srcObject && v.paused) v.play().then(() => note("")).catch(() => {});
 });
@@ -445,25 +602,35 @@ $("mic").onclick = () => {
 };
 $("cam").onclick = () => {
   camOn = !camOn; stream.getVideoTracks().forEach(t => t.enabled = camOn);
-  $("cam").classList.toggle("off", !camOn); $("me").classList.toggle("off", !camOn); sendState();
+  $("cam").classList.toggle("off", !camOn); $("mine").classList.toggle("nocam", !camOn); sendState();
   note(camOn ? "Kamera açık" : "Kamera kapalı", 1500);
 };
 $("flip").onclick = () => {
   const f = facing;
   changeCamera(() => { facing = f === "user" ? "environment" : "user"; }, () => { facing = f; });
 };
-$("hq").onclick = () => {
-  const q = quality, label = () => { $("hq").textContent = quality; };
-  changeCamera(() => { quality = q === 1080 ? 720 : 1080; label(); note(quality === 1080 ? "Yüksek kalite (1080p)" : "Veri tasarrufu (720p)"); },
-    () => { quality = q; label(); });
-};
+function drawQuality() {
+  $("hq").textContent = QUALITY[quality].label;
+  $("opts").replaceChildren(...["4k", "1080", "720"].map(k => {
+    const b = document.createElement("button"), h = document.createElement("small");
+    b.className = "opt"; b.dataset.q = k; b.textContent = QUALITY[k].name; h.textContent = QUALITY[k].hint; b.append(h);
+    b.setAttribute("aria-pressed", k === quality); b.onclick = () => pick(k); return b;
+  }));
+}
+function pick(k) {
+  const q = quality; if (k === q) return;
+  changeCamera(() => { quality = k; drawQuality(); try { localStorage.setItem("kalite", k); } catch (_) {} }, () => { quality = q; drawQuality(); });
+}
+drawQuality();
+$("hq").onclick = () => show("sheet", true);
+$("sheetClose").onclick = () => { show("sheet", false); poke(); };
 $("share").onclick = async () => {
   if (navigator.share) { try { await navigator.share({ title: "Görüntülü görüşme", url: location.href }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(location.href); note("Link kopyalandı"); }
   catch (_) { note("Aşağıdaki linke basılı tutup kopyala."); }
 };
 $("chatBtn").onclick = () => { show("chat", true); unread = 0; badge(); note(""); $("log").scrollTop = 1e9; };
-$("chatClose").onclick = () => show("chat", false);
+$("chatClose").onclick = () => { show("chat", false); poke(); };
 $("send").onsubmit = e => {
   e.preventDefault(); const t = $("msg").value.trim(); if (!t) return;
   if (say({ t: "msg", text: t })) { addMessage(t, true); $("msg").value = ""; }
