@@ -57,6 +57,7 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 .pip-tr #top{left:calc(12px + env(safe-area-inset-left));transform:none}
 .pip-tl #top{left:auto;right:calc(12px + env(safe-area-inset-right));transform:none}
 #note{position:absolute;z-index:6;left:50%;bottom:calc(116px + var(--b));transform:translateX(-50%);background:var(--panel);padding:10px 16px;border-radius:14px;font-size:15px;width:max-content;max-width:88vw;text-align:center}
+#cover:not([hidden])~#note{bottom:auto;top:calc(var(--t) + 8px)}
 #bar{position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--b));width:min(calc(100% - 20px),430px);display:flex;justify-content:space-between;gap:6px;padding:12px;border-radius:38px;background:rgba(30,44,47,.78);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);transition:opacity .25s,visibility .25s}
 .idle #bar,.idle #top{opacity:0;visibility:hidden}
 #bar button{position:relative;width:52px;height:52px;flex:0 1 52px;min-width:0;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.15);display:grid;place-items:center;padding:0}
@@ -167,7 +168,7 @@ const ICE_SERVERS = [
 ];
 // steps: kameradan sırayla istenen ayarlar; cihaz ilkini veremezse sonrakine geçilir.
 // Çağrı bildirimlerini ileten küçük sunucunun adresi. Boşsa çağrı mesaj olarak paylaşılır.
-const RELAY = window.TEST_RELAY || "";
+const RELAY = window.TEST_RELAY || "https://sevgilimle-cagri.aytekinyildiz.workers.dev/";
 const QUALITY = {
   "4k":   { name: "En yüksek", hint: "4K · 60 fps", bitrate: 25000000, steps: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 60], [1920, 1080, 60]] },
   "1080": { name: "Akıcı", hint: "1080p · 60 fps", bitrate: 10000000, steps: [[1920, 1080, 60], [1920, 1080, 30]] },
