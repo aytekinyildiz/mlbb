@@ -10,7 +10,6 @@
 <meta name="apple-mobile-web-app-title" content="Sevgilimle">
 <link rel="apple-touch-icon" href="simge-180.png">
 <link rel="icon" href="simge.svg" type="image/svg+xml">
-<link rel="manifest" href="manifest.json">
 <meta property="og:title" content="Sevgilimle">
 <meta property="og:description" content="Görüntülü görüşmeye katıl">
 <meta property="og:image" content="https://aytekinyildiz.github.io/mlbb/gorusme/simge-512.png">
@@ -26,6 +25,7 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 #home h1{font-size:40px;line-height:1.05;letter-spacing:-.02em}
 #home img{border-radius:26px}
 #home p{color:var(--dim)}
+#keyForm{display:grid;gap:10px}#keyForm input{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px}
 .main{background:var(--accent);color:var(--ink);font-weight:650;padding:16px 20px;border-radius:14px;width:100%}
 .main:disabled{opacity:.6}
 .plain{background:none;color:var(--text);text-decoration:underline;padding:12px;width:100%}
@@ -48,7 +48,7 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 #cover h2{font-size:26px;letter-spacing:-.01em}
 #cover p{color:#d5e0de;max-width:340px}
 #cover .main{max-width:300px}
-#linkText{font-size:13px;word-break:break-all;user-select:all;-webkit-user-select:all}
+
 #top{position:absolute;z-index:3;left:50%;top:var(--t);transform:translateX(-50%);display:flex;align-items:center;gap:8px;transition:opacity .25s,visibility .25s}
 #pipBtn{width:44px;height:44px;border-radius:50%;background:rgba(16,26,28,.72);display:grid;place-items:center;padding:0}
 #pipBtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
@@ -93,10 +93,10 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 <main id="home">
   <img src="simge.svg" alt="N ve A harfli kalp" width="112" height="112">
   <h1>Sevgilimle</h1>
-  <p id="intro"></p>
+  <p id="intro">Açılıyor…</p>
   <p id="homeErr" class="err" role="alert" hidden></p>
-  <button id="join" class="main"></button>
-  <button id="fresh" class="plain" hidden>Bunun yerine yeni oda aç</button>
+  <button id="join" class="main" hidden>Tekrar katıl</button>
+  <form id="keyForm" hidden><input id="keyIn" aria-label="Özel link" placeholder="Özel linki yapıştır" autocomplete="off" autocapitalize="off"><button class="main">Aç</button></form>
 </main>
 
 <section id="call" hidden>
@@ -105,8 +105,7 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
   <div id="cover">
     <h2 id="coverTitle" role="status"></h2>
     <p id="coverText"></p>
-    <button id="share" class="main" hidden>Linki gönder</button>
-    <p id="linkText" hidden></p>
+    <button id="share" class="main" hidden>Çağrı gönder</button>
   </div>
   <div id="top"><div id="stats" hidden></div><button id="pipBtn" aria-label="Küçük pencerede göster" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1" fill="currentColor"/></svg></button></div>
   <div id="note" role="status" hidden></div>
@@ -163,11 +162,14 @@ const QUALITY = {
 const AUDIO_BITRATE = 64000;
 /* ================================= */
 
+// Tek oda var. Anahtarı yalnızca özel linkte (# işaretinden sonra) durur; burada sadece özeti bulunur,
+// bu yüzden kodu gören biri odaya giremez.
+const ROOM_HASH = "fa6c0712e70ebca0971a69c45943d0f9a5f6983ff6f8cc0e7a461a511c3b99db";
 const $ = id => document.getElementById(id);
 const PREFIX = "karsikarsiya-";
 const me = random(12);
 let room = "", stream = null, peer = null, link = null, isHost = false;
-let gen = 0, retryTimer = 0, failures = 0, inCall = false, busy = false;
+let gen = 0, retryTimer = 0, failures = 0, inCall = false, entering = false, busy = false;
 let quality = "4k", facing = "user", micOn = true, camOn = true, unread = 0;
 let peerCam = true, lock = null, last = null, noteTimer = 0;
 let swapped = false, corner = "tr", since = 0, idleTimer = 0, lastOut = null;
@@ -214,17 +216,34 @@ function note(text, ms = 4000) {
 function cover(title, text, withLink) {
   show("cover", true);
   $("coverTitle").textContent = title; $("coverText").textContent = text;
-  show("share", !!withLink); show("linkText", !!withLink);
-  $("linkText").textContent = location.href;
+  show("share", !!withLink);
 }
-function readRoom() {
-  const m = /^#([a-z0-9]{8,32})$/.exec(location.hash);
-  room = m ? m[1] : "";
-  $("intro").textContent = room
-    ? "Bir görüşme odasına davet edildin. Katılınca kamera ve mikrofon izni istenecek."
-    : "İki kişilik, yüksek kaliteli görüntülü görüşme. Oda aç, linki karşı tarafa gönder.";
-  $("join").textContent = room ? "Görüşmeye katıl" : "Yeni oda aç";
-  show("fresh", !!room);
+const keyIn = t => (/(?:^|#)([a-z0-9]{16})$/.exec((t || "").trim()) || [])[1] || "";
+async function isRoom(k) {
+  if (!k) return false;
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k));
+  return Array.from(new Uint8Array(h), x => x.toString(16).padStart(2, "0")).join("") === ROOM_HASH;
+}
+// Linkteki ya da bu cihazda kayıtlı anahtarla odayı bulur.
+async function findRoom(typed) {
+  let saved = ""; try { saved = localStorage.getItem("oda") || ""; } catch (_) {}
+  for (const k of [keyIn(typed), keyIn(location.hash), saved]) if (await isRoom(k)) {
+    room = k; try { localStorage.setItem("oda", k); } catch (_) {}
+    if (location.hash !== "#" + k) history.replaceState(null, "", "#" + k);
+    return true;
+  }
+  return false;
+}
+function home(text) {
+  $("intro").textContent = text || (room ? "Görüşmeye dönmek için dokun." : "Bu uygulama yalnızca özel linkiyle açılır. Linke dokun ya da buraya yapıştır.");
+  show("join", !!room); show("keyForm", !room);
+}
+// Sayfa açılınca (ekranda görünüyorsa) doğrudan görüşmeye girer.
+async function boot(typed) {
+  if (inCall || entering) return;
+  if (!await findRoom(typed)) return home();
+  if (document.hidden) return document.addEventListener("visibilitychange", () => boot(), { once: true });
+  enter();
 }
 
 /* ---------- Kamera ve mikrofon ---------- */
@@ -413,7 +432,7 @@ function attach(p) {
 }
 function waiting() {
   peerCam = true; show("stats", false); $("remote").srcObject = $("voice").srcObject = null; layout();
-  cover("Karşı taraf bekleniyor", "Linki görüşmek istediğin kişiye gönder. Aynı linki sonra tekrar kullanabilirsiniz.", true);
+  cover("Sevgilin bekleniyor", "O da uygulamayı açınca görüşme hemen başlar. Haber vermek için çağrı gönder.", true);
 }
 function incoming(dc) {
   const m = dc.metadata || {};
@@ -562,12 +581,12 @@ function paint() {
 
 /* ---------- Görüşmeye giriş ve çıkış ---------- */
 async function enter() {
-  $("join").disabled = true; show("homeErr", false);
+  if (entering || inCall) return; entering = true;
+  $("join").disabled = true; show("homeErr", false); $("intro").textContent = "Kamera açılıyor…";
   micOn = camOn = true;
   try { stream = await openMedia(); }
-  catch (e) { $("homeErr").textContent = e.message; show("homeErr", true); $("join").disabled = false; return; }
-  $("join").disabled = false;
-  if (!room) { room = random(16); history.replaceState(null, "", "#" + room); }
+  catch (e) { home("Kamera ve mikrofon açılınca görüşme başlar."); $("homeErr").textContent = e.message; show("homeErr", true); return; }
+  finally { $("join").disabled = false; entering = false; }
   inCall = true; failures = 0; unread = 0; badge(); $("log").textContent = "";
   $("mic").classList.remove("off"); $("cam").classList.remove("off"); $("mine").classList.remove("nocam"); swapped = false; corner = "tr"; whole.mine = whole.theirs = false;
   show("home", false); show("call", true);
@@ -583,7 +602,7 @@ function hangUp(message) {
   stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null;
   closePip(); $("remote").srcObject = $("voice").srcObject = $("me").srcObject = null;
   if (lock) { lock.release().catch(() => {}); lock = null; }
-  note(""); show("stats", false); show("chat", false); show("sheet", false); show("ask", false); show("call", false); show("home", true); readRoom();
+  note(""); show("stats", false); show("chat", false); show("sheet", false); show("ask", false); show("call", false); show("home", true); home();
   if (typeof message === "string") { $("homeErr").textContent = message; show("homeErr", true); }
 }
 async function keepAwake() {
@@ -793,7 +812,10 @@ if (navigator.mediaSession) for (const [k, f] of [
   ["hangup", () => inCall && hangUp()], ["togglemicrophone", () => inCall && $("mic").click()]
 ]) try { navigator.mediaSession.setActionHandler(k, f); } catch (_) {}
 $("join").onclick = enter;
-$("fresh").onclick = () => { room = ""; enter(); };
+$("keyForm").onsubmit = async e => {
+  e.preventDefault();
+  if (await findRoom($("keyIn").value)) enter(); else { $("homeErr").textContent = "Bu link geçerli değil."; show("homeErr", true); }
+};
 $("end").onclick = () => hangUp();
 $("mic").onclick = () => {
   micOn = !micOn; stream.getAudioTracks().forEach(t => t.enabled = micOn);
@@ -822,12 +844,13 @@ function pick(k) {
 drawQuality();
 $("hq").onclick = () => show("sheet", true);
 $("sheetClose").onclick = () => { show("sheet", false); poke(); };
-$("share").onclick = async () => {
-  if (navigator.share) { try { await navigator.share({ title: "Sevgilimle", url: location.href }); return; } catch (e) { if (e.name === "AbortError") return; } }
-  try { await navigator.clipboard.writeText(location.href); note("Link kopyalandı"); }
-  catch (_) { note("Aşağıdaki linke basılı tutup kopyala."); }
-};
-$("move").onclick = () => { show("sheet", false); $("share").onclick(); poke(); note("Linki diğer cihazında aç, görüşme oraya geçer.", 6000); };
+async function shareLink(text) {
+  if (navigator.share) { try { await navigator.share({ title: "Sevgilimle", text, url: location.href }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText((text ? text + " " : "") + location.href); note("Kopyalandı, mesaja yapıştırıp gönder."); }
+  catch (_) { note("Link paylaşılamadı. Adres çubuğundan kopyala."); }
+}
+$("share").onclick = () => shareLink("Seni görüntülü arıyorum ❤️ Dokun, hemen bağlanalım:");
+$("move").onclick = () => { show("sheet", false); shareLink(""); poke(); note("Linki diğer cihazında aç, görüşme oraya geçer.", 6000); };
 $("chatBtn").onclick = () => { show("chat", true); unread = 0; badge(); note(""); $("log").scrollTop = 1e9; };
 $("chatClose").onclick = () => { show("chat", false); poke(); };
 $("send").onsubmit = e => {
@@ -839,8 +862,8 @@ if (window.visualViewport) {
   const vh = () => document.documentElement.style.setProperty("--vh", visualViewport.height + "px");
   visualViewport.addEventListener("resize", vh); vh();
 }
-addEventListener("hashchange", () => { if (!inCall) readRoom(); else if (location.hash !== "#" + room) history.replaceState(null, "", "#" + room); });
-readRoom();
+addEventListener("hashchange", () => { if (!inCall) boot(); else if (location.hash !== "#" + room) history.replaceState(null, "", "#" + room); });
+boot();
 </script>
 </body>
 </html>
