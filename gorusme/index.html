@@ -24,9 +24,7 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 .err{color:#ffb3b0!important}
 #call{position:fixed;inset:0;background:#080d0e;overflow:hidden;--t:calc(12px + env(safe-area-inset-top));--b:env(safe-area-inset-bottom);user-select:none;-webkit-user-select:none}
 .view{position:absolute;overflow:hidden;background:#182528;touch-action:manipulation}
-.view video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
-.view.fit video{object-fit:contain}
-.view.mirror video{transform:scaleX(-1)}
+.view video{position:absolute;left:50%;top:50%;max-width:none;display:block;transform:translate(-50%,-50%)}
 .view span{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:8px;background:#182528;color:var(--dim)}
 .view.nocam span{display:flex}
 .view.big{inset:0;z-index:1}
@@ -199,7 +197,7 @@ function readRoom() {
 /* ---------- Kamera ve mikrofon ---------- */
 const videoWish = () => {
   const [w, h, fps] = QUALITY[quality].steps[0];
-  return { facingMode: facing, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps, max: 60 } };
+  return { facingMode: facing, resizeMode: "none", width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps, max: 60 } };
 };
 // Kamera hedefin altında açıldıysa destekleyebildiği en iyi adımı ister.
 async function boost(track) {
@@ -207,7 +205,7 @@ async function boost(track) {
     const ok = () => { const s = track.getSettings(); return s.width * s.height >= w * h * .95 && (s.frameRate || 0) >= fps - 2; };
     if (ok()) return;
     try {
-      await track.applyConstraints({ facingMode: facing, width: { min: w, ideal: w }, height: { min: h, ideal: h }, frameRate: { min: fps - 5, ideal: fps } });
+      await track.applyConstraints({ facingMode: facing, resizeMode: "none", width: { min: w, ideal: w }, height: { min: h, ideal: h }, frameRate: { min: fps - 5, ideal: fps } });
       if (ok()) return;
     } catch (_) {}
   }
@@ -250,9 +248,19 @@ function prepareVideo(track) {
   track.contentHint = "motion";
   track.enabled = camOn;
   track.onended = () => { if (inCall) changeCamera(() => {}); };
-  $("me").srcObject = stream;
+  freshPreview(track);
   const f = track.getSettings().facingMode;
   $("mine").classList.toggle("mirror", (f || facing) !== "environment");
+  layout(false);
+}
+// iPhone Safari, çalışan önizlemenin kamerası değişince görüntüyü küçük çiziyor.
+// Bu yüzden her kamera/kalite değişiminde video öğesi sıfırdan kurulur.
+function freshPreview(track) {
+  const old = $("me"), v = old.cloneNode(false);
+  old.srcObject = null; v.removeAttribute("style"); v.muted = true;
+  old.replaceWith(v); watchSize(v);
+  v.srcObject = new MediaStream([track]);
+  v.play().catch(() => {});
 }
 async function changeCamera(change, undo) {
   if (busy || !inCall) return; busy = true;
@@ -527,22 +535,28 @@ function layout(animate = true) {
     else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
     const mismatch = !!v.videoWidth && (ar > 1) !== (innerWidth > innerHeight);
     el.classList.toggle("fit", !small && mismatch !== whole[id]);
+    place(el, v, ar);
     const a = before[id], b = el.getBoundingClientRect();
     if (animate && !calm.matches && a && b.width && a.width && el.animate &&
         (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) > 2))
       el.animate([{ transformOrigin: "0 0", transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})` },
         { transformOrigin: "0 0", transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
-  nudge();
 }
-// Safari, boyut değişince videoyu bazen eski ölçüsünde çiziyor; yeniden ölçmeye zorlar.
-let nudgeTimer = 0;
-function nudge() {
-  clearTimeout(nudgeTimer);
-  nudgeTimer = setTimeout(() => {
-    for (const id in VIDEO) { const v = $(VIDEO[id]); v.style.width = "calc(100% + 1px)"; requestAnimationFrame(() => requestAnimationFrame(() => { v.style.width = ""; })); }
-  }, 320);
+// Videonun CSS boyutu sabit kalır; büyütme, kırpma ve aynalama yalnızca transform ile yapılır.
+function place(el, v, ar) {
+  const long = Math.max(screen.width, screen.height), w = ar < 1 ? long * ar : long, h = ar < 1 ? long : long / ar;
+  const W = el.clientWidth, H = el.clientHeight;
+  const k = el.classList.contains("fit") ? Math.min(W / w, H / h) : Math.max(W / w, H / h);
+  const set = (p, x) => { if (v.style[p] !== x) v.style[p] = x; };
+  set("width", Math.round(w) + "px"); set("height", Math.round(h) + "px");
+  v.style.transform = `translate(-50%,-50%) scale(${el.classList.contains("mirror") ? -k : k},${k})`;
 }
+function watchSize(v) {
+  v.addEventListener("resize", () => inCall && layout(false));
+  v.addEventListener("loadedmetadata", () => inCall && layout(false));
+}
+watchSize($("me")); watchSize($("remote"));
 function swap() { swapped = !swapped; layout(); poke(); }
 // Görüşme sırasında düğmeler bir süre sonra gizlenir.
 function poke() {
@@ -584,9 +598,6 @@ for (const id in VIDEO) {
     if (now - lastTap < 320) { whole[id] = !whole[id]; layout(false); lastTap = 0; } else lastTap = now;
     if ($("call").classList.contains("idle")) poke(); else { clearTimeout(idleTimer); $("call").classList.add("idle"); }
   });
-  const v = $(VIDEO[id]);
-  v.addEventListener("resize", () => inCall && layout(false));
-  v.addEventListener("loadedmetadata", () => inCall && layout(false));
 }
 addEventListener("resize", () => inCall && layout(false));
 $("bar").addEventListener("click", poke); $("bar").addEventListener("focusin", poke);
