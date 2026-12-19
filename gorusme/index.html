@@ -25,6 +25,8 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 #call{position:fixed;inset:0;background:#080d0e;overflow:hidden;--t:calc(12px + env(safe-area-inset-top));--b:env(safe-area-inset-bottom);user-select:none;-webkit-user-select:none}
 .view{position:absolute;overflow:hidden;background:#182528;touch-action:manipulation}
 .view video{position:absolute;left:50%;top:50%;max-width:none;display:block;transform:translate(-50%,-50%)}
+.view canvas{position:absolute;left:-12%;top:-12%;width:124%;height:124%;filter:blur(28px) brightness(.6);display:none}
+.view.big.fit canvas{display:block}
 .view span{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:8px;background:#182528;color:var(--dim)}
 .view.nocam span{display:flex}
 .view.big{inset:0;z-index:1}
@@ -54,8 +56,8 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 #bar #hq{font-size:14px;font-weight:700}
 #badge{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:var(--ink);font-size:12px;font-weight:700;line-height:20px;padding:0 5px}
 #sheet{position:absolute;z-index:7;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--b));width:min(calc(100% - 20px),430px);max-height:80%;overflow:auto;background:var(--panel);border-radius:26px;padding:18px}
-#sheet h2{font-size:19px;margin-bottom:8px}
-#sheet .opt{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;padding:13px 12px;border-radius:14px}
+#sheet h2{font-size:19px;margin-bottom:6px}#sheet div+h2{margin-top:14px}
+#sheet .opt{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;padding:11px 12px;border-radius:14px}
 #sheet .opt small{color:var(--dim);font-size:14px}
 #sheet .opt[aria-pressed=true]{background:var(--accent);color:var(--ink);font-weight:650}
 #sheet .opt[aria-pressed=true] small{color:var(--ink)}
@@ -83,8 +85,8 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 </main>
 
 <section id="call" hidden>
-  <div id="theirs" class="view" hidden><video id="remote" autoplay playsinline></video><span>Kamera kapalı</span></div>
-  <div id="mine" class="view big mirror"><video id="me" autoplay playsinline muted></video><span>Kameran kapalı</span></div>
+  <div id="theirs" class="view" hidden><canvas width="36" height="36"></canvas><video id="remote" autoplay playsinline></video><span>Kamera kapalı</span></div>
+  <div id="mine" class="view big mirror"><canvas width="36" height="36"></canvas><video id="me" autoplay playsinline muted></video><span>Kameran kapalı</span></div>
   <div id="cover">
     <h2 id="coverTitle" role="status"></h2>
     <p id="coverText"></p>
@@ -97,13 +99,14 @@ button{cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
     <button id="mic" aria-label="Mikrofon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M3 3l18 18"/></svg></button>
     <button id="cam" aria-label="Kamera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 11l7-4v10l-7-4"/><path class="slash" d="M3 3l18 18"/></svg></button>
     <button id="flip" aria-label="Ön/arka kamera değiştir"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg></button>
-    <button id="hq" aria-label="Görüntü kalitesi">4K</button>
+    <button id="hq" aria-label="Görüntü ve ses ayarları"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
     <button id="chatBtn" aria-label="Mesajlar"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span id="badge" hidden></span></button>
     <button id="end" aria-label="Görüşmeyi bitir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </nav>
-  <div id="sheet" role="dialog" aria-label="Görüntü kalitesi" hidden>
-    <h2>Görüntü kalitesi</h2><div id="opts"></div>
-    <dl><dt>Kameran</dt><dd id="qCam">–</dd><dt>Giden</dt><dd id="qOut">–</dd><dt>Gelen</dt><dd id="qIn">–</dd></dl>
+  <div id="sheet" role="dialog" aria-label="Görüntü ve ses ayarları" hidden>
+    <h2>Görüntü</h2><div id="opts"></div>
+    <h2>Ses</h2><div id="sounds"></div>
+    <dl><dt>Kameran</dt><dd id="qCam">–</dd><dt>Giden</dt><dd id="qOut">–</dd><dt>Gelen</dt><dd id="qIn">–</dd><dt>Gürültü engelleme</dt><dd id="qMic">–</dd></dl>
     <button id="sheetClose">Kapat</button>
   </div>
   <aside id="chat" aria-label="Mesajlar" hidden>
@@ -132,11 +135,16 @@ const ICE_SERVERS = [
 ];
 // steps: kameradan sırayla istenen ayarlar; cihaz ilkini veremezse sonrakine geçilir.
 const QUALITY = {
-  "4k":   { label: "4K", name: "En yüksek", hint: "4K · 60 fps", bitrate: 25000000, steps: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 60], [1920, 1080, 60]] },
-  "1080": { label: "HD", name: "Akıcı", hint: "1080p · 60 fps", bitrate: 10000000, steps: [[1920, 1080, 60], [1920, 1080, 30]] },
-  "720":  { label: "SD", name: "Veri tasarrufu", hint: "720p · 30 fps", bitrate: 2500000, steps: [[1280, 720, 30]] }
+  "4k":   { name: "En yüksek", hint: "4K · 60 fps", bitrate: 25000000, steps: [[3840, 2160, 60], [3840, 2160, 30], [2560, 1440, 60], [1920, 1080, 60]] },
+  "1080": { name: "Akıcı", hint: "1080p · 60 fps", bitrate: 10000000, steps: [[1920, 1080, 60], [1920, 1080, 30]] },
+  "720":  { name: "Veri tasarrufu", hint: "720p · 30 fps", bitrate: 2500000, steps: [[1280, 720, 30]] }
 };
-const AUDIO_BITRATE = 96000;
+const SOUND = {
+  clean:  { name: "Gürültü engelleme", hint: "doğal ses" },
+  strong: { name: "Güçlü engelleme", hint: "gürültülü yer" },
+  raw:    { name: "Orijinal ses", hint: "müzik, enstrüman" }
+};
+const AUDIO_BITRATE = 128000;
 /* ================================= */
 
 const $ = id => document.getElementById(id);
@@ -144,11 +152,11 @@ const PREFIX = "karsikarsiya-";
 const me = random(12);
 let room = "", stream = null, peer = null, link = null, isHost = false;
 let gen = 0, retryTimer = 0, failures = 0, inCall = false, busy = false;
-let quality = "4k", facing = "user", micOn = true, camOn = true, unread = 0;
+let sound = "clean", mic = null, quality = "4k", facing = "user", micOn = true, camOn = true, unread = 0;
 let peerCam = true, lock = null, last = null, noteTimer = 0;
 let swapped = false, corner = "tr", since = 0, idleTimer = 0, lastOut = null;
 const whole = { mine: false, theirs: false };
-try { const q = localStorage.getItem("kalite"); if (QUALITY[q]) quality = q; } catch (_) {}
+try { const q = localStorage.getItem("kalite"); if (QUALITY[q]) quality = q; const a = localStorage.getItem("ses"); if (SOUND[a]) sound = a; } catch (_) {}
 
 // Görüntü bulanık başlamasın: ilk hız tahmini 300 kb/sn yerine 3 Mb/sn (sonra ağa göre ayarlanır).
 function fastStart(sdp) {
@@ -166,6 +174,11 @@ if (window.RTCPeerConnection) {
     if (d && d.sdp) d = { type: d.type, sdp: fastStart(d.sdp.replace(/(profile-level-id=[0-9a-f]{4})[0-9a-f]{2}/gi, (_, p) => p + "34")) };
     return set.call(this, d);
   };
+  // Codec tercihleri teklif/yanıt hazırlanmadan hemen önce verilmeli.
+  for (const k of ["createOffer", "createAnswer"]) {
+    const make = RTCPeerConnection.prototype[k];
+    RTCPeerConnection.prototype[k] = function (...a) { preferCodec(this); preferRed(this); return make.apply(this, a); };
+  }
 }
 
 function random(n) {
@@ -216,9 +229,11 @@ async function openMedia() {
   try {
     const s = await navigator.mediaDevices.getUserMedia({
       video: videoWish(),
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      audio: soundWish()
     });
     await boost(s.getVideoTracks()[0]);
+    const raw = s.getAudioTracks()[0]; s.removeTrack(raw);
+    s.addTrack(await openMic(raw));
     return s;
   } catch (e) {
     throw new Error({
@@ -274,6 +289,91 @@ async function changeCamera(change, undo) {
   busy = false;
 }
 
+/* ---------- Ses ---------- */
+// Yankı engelleme hep açık. "Güçlü"de tek süzgeç RNNoise olsun diye tarayıcınınki kapatılır; çift süzme sesi bozar.
+const soundWish = () => Object.assign({
+  echoCancellation: true, noiseSuppression: sound === "clean", autoGainControl: sound !== "raw",
+  channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 }
+}, sound === "clean" ? { voiceIsolation: { ideal: true } } : null);
+
+// Mikrofonu hazırlar ve karşıya gönderilecek sesi döndürür.
+async function openMic(raw) {
+  const m = mic = { raw, out: raw, ctx: null };
+  raw.contentHint = sound === "raw" ? "music" : "speech";
+  raw.enabled = micOn;
+  raw.onended = () => { if (inCall && m === mic) changeSound(sound, true); };
+  if (sound !== "strong") return raw;
+  try {
+    const ctx = m.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: "interactive" });
+    const [wasm] = await Promise.all([
+      fetch("ses/rnnoise.wasm").then(r => { if (!r.ok) throw new Error("wasm"); return r.arrayBuffer(); }),
+      ctx.audioWorklet.addModule("ses/rnnoise-worklet.js")
+    ]);
+    const src = ctx.createMediaStreamSource(new MediaStream([raw]));
+    const low = new BiquadFilterNode(ctx, { type: "highpass", frequency: 70 });   // uğultu ve masa titreşimi
+    const ai = new AudioWorkletNode(ctx, "@sapphi-red/web-noise-suppressor/rnnoise", {
+      channelCount: 1, channelCountMode: "explicit", processorOptions: { maxChannels: 1, wasmBinary: wasm }
+    });
+    const dst = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1, channelCountMode: "explicit" });
+    src.connect(low).connect(ai).connect(dst);
+    m.nodes = [src, low, ai, dst];
+    m.clean = dst.stream.getAudioTracks()[0]; m.clean.contentHint = "speech"; m.clean.enabled = micOn;
+    ai.onprocessorerror = () => { m.broken = true; pickMicTrack(m); };
+    await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 800))]);
+    ctx.onstatechange = () => pickMicTrack(m);
+    if (ctx.state === "running") m.out = m.clean;
+  } catch (_) {
+    closeCtx(m); m.clean = null;
+    note("Güçlü engelleme bu cihazda açılamadı, normal ses kullanılıyor.");
+  }
+  return m.out;
+}
+// Ses işleyici durursa (arama gelmesi, arka plan) karşı taraf sessizlikte kalmasın: ham mikrofona geçilir.
+function pickMicTrack(m) {
+  if (m !== mic || !stream) return;
+  const t = m.clean && !m.broken && m.ctx && m.ctx.state === "running" ? m.clean : m.raw;
+  if (t === m.out) return;
+  m.out = t; useMic(t);
+}
+async function useMic(t) {
+  const s = sender("audio"); if (s) s._kind = "audio";
+  t.enabled = micOn;
+  stream.getAudioTracks().forEach(x => { if (x !== t) stream.removeTrack(x); });
+  if (!stream.getAudioTracks().includes(t)) stream.addTrack(t);
+  if (s && s.track !== t) try { await s.replaceTrack(t); } catch (_) {}
+}
+function closeCtx(m) {
+  if (!m.ctx) return;
+  m.ctx.onstatechange = null;
+  if (m.nodes) { m.nodes[2].port.postMessage("destroy"); m.nodes.forEach(n => n.disconnect()); }
+  m.ctx.close().catch(() => {}); m.ctx = null;
+}
+function closeMic() {
+  const m = mic; mic = null; if (!m) return;
+  m.raw.onended = null; m.raw.stop(); closeCtx(m);
+}
+async function changeSound(k, force) {
+  if (busy || !inCall || (k === sound && !force)) return; busy = true;
+  const old = sound;
+  const open = async () => {
+    closeMic();
+    const s = await navigator.mediaDevices.getUserMedia({ audio: soundWish() });
+    const raw = s.getAudioTracks()[0];
+    if (!inCall) { raw.stop(); return; }
+    const t = await openMic(raw);
+    if (!inCall) { closeMic(); return; }
+    await useMic(t); await tune();
+  };
+  sound = k; drawQuality();
+  try { await open(); try { localStorage.setItem("ses", k); } catch (_) {} }
+  catch (e) {
+    sound = old; drawQuality();
+    try { await open(); note("Bu ses ayarı açılamadı, öncekine dönüldü."); }
+    catch (_) { note("Mikrofon açılamadı. Sayfayı yenileyip tekrar dene.", 0); }
+  }
+  busy = false;
+}
+
 /* ---------- Kalite ---------- */
 async function tune() {
   const set = async (kind, rate, extra) => {
@@ -282,6 +382,7 @@ async function tune() {
     if (!p.encodings || !p.encodings.length) return;
     p.encodings[0].maxBitrate = rate;
     if (kind === "video") p.encodings[0].maxFramerate = 60;
+    if (kind === "audio") p.encodings[0].priority = p.encodings[0].networkPriority = "high";   // ağ zayıfsa önce ses korunur
     Object.assign(p, extra);
     try { await s.setParameters(p); } catch (_) {}
   };
@@ -299,6 +400,15 @@ function preferCodec(pc) {
   for (const t of pc.getTransceivers())
     if (t.receiver.track.kind === "video" && t.setCodecPreferences)
       try { t.setCodecPreferences([...all.filter(hit), ...all.filter(c => !hit(c))]); } catch (_) {}
+}
+// Ses paketlerini yedekli gönder (RED): paket kaybında kesilme azalır.
+function preferRed(pc) {
+  if (!window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) return;
+  const all = (RTCRtpReceiver.getCapabilities("audio") || { codecs: [] }).codecs, red = c => /\/red$/i.test(c.mimeType);
+  if (!all.some(red)) return;
+  for (const t of pc.getTransceivers())
+    if (t.receiver.track.kind === "audio" && t.setCodecPreferences)
+      try { t.setCodecPreferences([...all.filter(red), ...all.filter(c => !red(c))]); } catch (_) {}
 }
 function betterAudio(sdp) {
   const m = /a=rtpmap:(\d+) opus\/48000/i.exec(sdp); if (!m) return sdp;
@@ -387,7 +497,6 @@ function setLink(dc, token) {
 }
 function media(mc) {
   const l = link; l.mc = mc; const pc = mc.peerConnection;
-  preferCodec(pc);
   mc.on("stream", s => {
     if (l !== link || $("remote").srcObject === s) return;
     $("remote").srcObject = s;
@@ -442,11 +551,12 @@ function paint() {
 /* ---------- Görüşmeye giriş ve çıkış ---------- */
 async function enter() {
   $("join").disabled = true; show("homeErr", false);
+  micOn = camOn = true;
   try { stream = await openMedia(); }
   catch (e) { $("homeErr").textContent = e.message; show("homeErr", true); $("join").disabled = false; return; }
   $("join").disabled = false;
   if (!room) { room = random(16); history.replaceState(null, "", "#" + room); }
-  inCall = true; micOn = camOn = true; failures = 0; unread = 0; badge(); $("log").textContent = "";
+  inCall = true; failures = 0; unread = 0; badge(); $("log").textContent = "";
   $("mic").classList.remove("off"); $("cam").classList.remove("off"); $("mine").classList.remove("nocam"); swapped = false; corner = "tr"; whole.mine = whole.theirs = false;
   show("home", false); show("call", true);
   prepareVideo(stream.getVideoTracks()[0]);
@@ -458,7 +568,7 @@ function hangUp(message) {
   clearTimeout(retryTimer); if (l) clearTimeout(l.timer);
   link = null; peer = null; gen++;
   setTimeout(() => { if (p) p.destroy(); }, 300);
-  stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null;
+  stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); closeMic(); stream = null;
   $("remote").srcObject = $("me").srcObject = null;
   if (lock) { lock.release().catch(() => {}); lock = null; }
   note(""); show("stats", false); show("chat", false); show("sheet", false); show("call", false); show("home", true); readRoom();
@@ -475,6 +585,11 @@ setInterval(async () => {
   if (!inCall) return;
   const t = stream.getVideoTracks()[0], c = t && t.getSettings();
   if (c) $("qCam").textContent = shape(c.width, c.height, c.frameRate);
+  if (mic) {
+    const a = mic.raw.getSettings();
+    $("qMic").textContent = mic.clean && mic.out === mic.clean ? "güçlü, çalışıyor"
+      : a.voiceIsolation ? "ses yalıtımı, çalışıyor" : a.noiseSuppression ? "çalışıyor" : "kapalı";
+  }
   const l = link;
   if (!l || !l.live) { $("qOut").textContent = $("qIn").textContent = "–"; return; }
   const sec = Math.floor((Date.now() - since) / 1000), two = n => String(n).padStart(2, "0");
@@ -533,8 +648,11 @@ function layout(animate = true) {
     el.classList.toggle("big", !small); el.classList.toggle("small", small);
     if (small) { el.classList.add(corner); el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-label", "Bu görüntüyü büyüt"); }
     else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
-    const mismatch = !!v.videoWidth && (ar > 1) !== (innerWidth > innerHeight);
-    el.classList.toggle("fit", !small && mismatch !== whole[id]);
+    // Ekranı doldurmak görüntüyü fazla kırpacaksa tamamı gösterilir. Tablette hiç kırpılmaz.
+    const box = innerWidth / innerHeight, visible = Math.min(box / ar, ar / box);
+    const tablet = Math.min(innerWidth, innerHeight) >= 600;
+    const crops = !!v.videoWidth && visible < (tablet ? .99 : .8);
+    el.classList.toggle("fit", !small && crops !== whole[id]);
     place(el, v, ar);
     const a = before[id], b = el.getBoundingClientRect();
     if (animate && !calm.matches && a && b.width && a.width && el.animate &&
@@ -557,6 +675,15 @@ function watchSize(v) {
   v.addEventListener("loadedmetadata", () => inCall && layout(false));
 }
 watchSize($("me")); watchSize($("remote"));
+// Kenar boşluklarının bulanık arka planı: küçücük bir kopya, saniyede 5 kez çizilir.
+setInterval(() => {
+  if (!inCall || document.hidden) return;
+  for (const id in VIDEO) {
+    const el = $(id), v = $(VIDEO[id]);
+    if (el.hidden || !el.classList.contains("fit") || !v.videoWidth || v.readyState < 2) continue;
+    try { el.querySelector("canvas").getContext("2d").drawImage(v, 0, 0, 36, 36); } catch (_) {}
+  }
+}, 200);
 function swap() { swapped = !swapped; layout(); poke(); }
 // Görüşme sırasında düğmeler bir süre sonra gizlenir.
 function poke() {
@@ -602,13 +729,14 @@ for (const id in VIDEO) {
 addEventListener("resize", () => inCall && layout(false));
 $("bar").addEventListener("click", poke); $("bar").addEventListener("focusin", poke);
 $("call").addEventListener("click", () => {
+  if (mic && mic.ctx && mic.ctx.state !== "running") mic.ctx.resume().catch(() => {});
   const v = $("remote"); if (v.srcObject && v.paused) v.play().then(() => note("")).catch(() => {});
 });
 $("join").onclick = enter;
 $("fresh").onclick = () => { room = ""; enter(); };
 $("end").onclick = () => hangUp();
 $("mic").onclick = () => {
-  micOn = !micOn; stream.getAudioTracks().forEach(t => t.enabled = micOn);
+  micOn = !micOn; if (mic) for (const t of [mic.raw, mic.clean]) if (t) t.enabled = micOn;
   $("mic").classList.toggle("off", !micOn); sendState(); note(micOn ? "Mikrofon açık" : "Mikrofon kapalı", 1500);
 };
 $("cam").onclick = () => {
@@ -621,11 +749,15 @@ $("flip").onclick = () => {
   changeCamera(() => { facing = f === "user" ? "environment" : "user"; }, () => { facing = f; });
 };
 function drawQuality() {
-  $("hq").textContent = QUALITY[quality].label;
   $("opts").replaceChildren(...["4k", "1080", "720"].map(k => {
     const b = document.createElement("button"), h = document.createElement("small");
     b.className = "opt"; b.dataset.q = k; b.textContent = QUALITY[k].name; h.textContent = QUALITY[k].hint; b.append(h);
     b.setAttribute("aria-pressed", k === quality); b.onclick = () => pick(k); return b;
+  }));
+  $("sounds").replaceChildren(...["clean", "strong", "raw"].map(k => {
+    const b = document.createElement("button"), h = document.createElement("small");
+    b.className = "opt"; b.dataset.s = k; b.textContent = SOUND[k].name; h.textContent = SOUND[k].hint; b.append(h);
+    b.setAttribute("aria-pressed", k === sound); b.onclick = () => changeSound(k); return b;
   }));
 }
 function pick(k) {
@@ -655,6 +787,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden || !inCall) return;
   keepAwake();
   if (peer && !peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch (_) {}
+  if (mic && mic.ctx) mic.ctx.resume().catch(() => {});
   const t = stream.getVideoTracks()[0];
   if (!t || t.readyState === "ended") changeCamera(() => {});
 });
