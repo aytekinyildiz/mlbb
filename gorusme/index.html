@@ -349,7 +349,9 @@ async function changeCamera(change, undo) {
 const SOUND = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 // Mikrofon koparsa (kulaklık çıkarma, araya giren arama) yeniden açılır.
 function watchMic(t) {
-  t.contentHint = "speech"; t.enabled = micOn;
+  t.contentHint = "speech"; t.enabled = micOn; micCut = false;
+  const cut = on => { if (inCall && stream.getAudioTracks()[0] === t && micCut !== on) { micCut = on; sendState(); } };
+  t.onmute = () => cut(true); t.onunmute = () => cut(false);
   t.onended = async () => {
     if (!inCall || document.hidden) return;
     const s = sender("audio"); if (s) s._kind = "audio";
@@ -358,6 +360,7 @@ function watchMic(t) {
       if (!inCall) { fresh.stop(); return; }
       stream.removeTrack(t); stream.addTrack(fresh); watchMic(fresh);
       if (s) { await s.replaceTrack(fresh); await tune(); }
+      sendState();
     } catch (_) { note("Mikrofon kapandı. Sayfayı yenileyip tekrar dene.", 0); }
   };
 }
@@ -457,7 +460,8 @@ function attach(p) {
 }
 function waiting() {
   peerCam = true; show("stats", false); $("remote").srcObject = $("voice").srcObject = null; layout();
-  cover("Sevgilin bekleniyor", "O da uygulamayı açınca görüşme hemen başlar. Haber vermek için çağrı gönder.", true);
+  if (peerBgAt) cover("Sevgilin başka uygulamada", "Telefonu bağlantıyı durdurdu. Geri dönünce görüşme kendiliğinden devam eder.", true);
+  else cover("Sevgilin bekleniyor", "O da uygulamayı açınca görüşme hemen başlar. Haber vermek için çağrı gönder.", true);
 }
 function incoming(dc) {
   const m = dc.metadata || {};
@@ -554,7 +558,7 @@ function media(mc) {
     const st = pc.iceConnectionState;
     if (st === "connected" || st === "completed") {
       if (!l.live) {
-        l.live = true; failures = 0; last = lastOut = null; since = carry && Date.now() - carry.at < 30000 ? carry.since : Date.now(); carry = null; swapped = false; clearTimeout(l.timer);
+        l.live = true; failures = 0; peerBgAt = 0; last = lastOut = null; since = carry && Date.now() - carry.at < 30000 ? carry.since : Date.now(); carry = null; swapped = false; clearTimeout(l.timer);
         tune(); sendState(); givePush(); ringing = null; show("bell", false); note("Bağlandı", 1500);
         if (swReg) swReg.getNotifications().then(a => a.forEach(n => n.close())).catch(() => {});
       } else note("");
@@ -591,6 +595,7 @@ function receive(d, l) {
   } else if (d.t === "moved" && !isHost) hangUp(MOVED);
   else if (d.t === "knock" && !isHost) show("ask", true);
   else if (d.t === "push") takePush(d);
+  else if (d.t === "bg") peerBgAt = d.on ? Date.now() : 0;
   else if (d.t === "unknock" && !isHost) show("ask", false);
   else if (d.t === "give" && isHost && knock) {
     const k = knock; knock = null; clearTimeout(k.timer); show("ask", false);
@@ -598,15 +603,15 @@ function receive(d, l) {
   } else if (d.t === "deny" && isHost && knock) { if (++knock.no > 1) refuse(knock); }
   else if (d.t === "full" && !isHost) {
     hangUp("Bu odada zaten iki kişi var ve aktarım onaylanmadı.");
-  } else if (d.t === "bye") { lost(l); note("Karşı taraf görüşmeden ayrıldı."); }
-  else if (d.t === "state") { peerCam = !!d.cam; $("theirs").querySelector("span").textContent = d.away ? "Uygulama arka planda, ses açık" : "Kamera kapalı"; paint(); if (!d.mic && !d.away) note("Karşı tarafın mikrofonu kapalı."); }
+  } else if (d.t === "bye") { peerBgAt = 0; lost(l); note("Karşı taraf görüşmeden ayrıldı."); }
+  else if (d.t === "state") { peerCam = !!d.cam; $("theirs").querySelector("span").textContent = d.away ? (d.cut ? "Uygulama arka planda, sesi şu an gelmiyor" : "Uygulama arka planda, ses açık") : "Kamera kapalı"; paint(); if (!d.mic && !d.away) note("Karşı tarafın mikrofonu kapalı."); }
   else if (d.t === "msg" && typeof d.text === "string") {
     addMessage(d.text.slice(0, 2000), false);
     if ($("chat").hidden) { unread++; badge(); note(d.text.slice(0, 80)); }
   }
 }
 function say(d) { if (link && link.dc.open) { link.dc.send(d); return true; } return false; }
-const sendState = () => say({ t: "state", cam: camOn && !away, mic: micOn, away });
+const sendState = () => say({ t: "state", cam: camOn && !away, mic: micOn, away, cut: micCut });
 function paint() {
   $("theirs").classList.toggle("nocam", !peerCam);
   if (!link || !link.live) return;
@@ -746,7 +751,7 @@ async function enter() {
   try { stream = await openMedia(); }
   catch (e) { home("Kamera ve mikrofon açılınca görüşme başlar."); $("homeErr").textContent = e.message; show("homeErr", true); return; }
   finally { $("join").disabled = false; entering = false; }
-  inCall = true; setupPush(); failures = 0; unread = 0; badge(); $("log").textContent = "";
+  inCall = true; hiddenAt = peerBgAt = 0; setupPush(); failures = 0; unread = 0; badge(); $("log").textContent = "";
   $("mic").classList.remove("off"); $("cam").classList.remove("off"); $("mine").classList.remove("nocam"); swapped = false; corner = "tr"; whole.mine = whole.theirs = false;
   show("home", false); show("call", true);
   prepareVideo(stream.getVideoTracks()[0]);
@@ -932,8 +937,9 @@ $("voice").addEventListener("pause", () => setTimeout(resume, 200));
 $("remote").addEventListener("pause", () => setTimeout(resume, 200));
 
 /* ---------- Arka plan ve küçük pencere ---------- */
-// iPhone arka planda kamerayı durdurur (ses sürer); karşı tarafa donuk görüntü yerine bilgi gösterilir.
-let away = false;
+// iPhone arka planda kamerayı, çoğu zaman mikrofonu da durdurur; sayfa bunu engelleyemez.
+// Karşı tarafa donuk görüntü yerine bilgi gösterilir, dönünce her şey kendiliğinden toparlanır.
+let away = false, micCut = false, hiddenAt = 0, peerBgAt = 0;
 function watchCamera(track) {
   away = false;
   const set = on => { if (inCall && stream.getVideoTracks()[0] === track && away !== on) { away = on; sendState(); } };
@@ -941,14 +947,36 @@ function watchCamera(track) {
   track.onunmute = () => set(false);
 }
 function comeBack() {
-  if (document.hidden || !inCall) return;
+  if (!inCall) return;
+  if (document.hidden) { hiddenAt = hiddenAt || Date.now(); say({ t: "bg", on: true }); return; }
+  const gone = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+  say({ t: "bg", on: false });
   keepAwake(); resume();
+  if (gone > 3000) setTimeout(rejoin, 1200);
+  setTimeout(() => {
+    if (!inCall || document.hidden) return;
+    const v = stream.getVideoTracks()[0], m = stream.getAudioTracks()[0];
+    if (v) away = v.muted; if (m) micCut = m.muted; sendState();
+  }, 2500);
   if (peer && !peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch (_) {}
   const a = stream.getAudioTracks()[0];
+  const deaf = () => { const a = stream && stream.getAudioTracks()[0]; return a && (a.readyState === "ended" || a.muted) ? a : null; };
   if (a && a.readyState === "ended" && a.onended) a.onended();
+  else if (deaf()) setTimeout(() => { const t = inCall && !document.hidden && deaf(); if (t && t.onended) { const f = t.onended; t.onended = null; t.stop(); f(); } }, 1500);
   const dead = t => !t || t.readyState === "ended" || t.muted;
   if (!dead(stream.getVideoTracks()[0])) return;
   setTimeout(() => { if (inCall && !document.hidden && dead(stream.getVideoTracks()[0])) changeCamera(() => {}); }, 1500);
+}
+// Arka plandayken bağlantı düştüyse beklemeden yeniden kurar.
+function rejoin() {
+  if (!inCall || document.hidden) return;
+  if (link && link.live) {
+    const l = link, down = () => /disconnected|failed|closed/.test(l.mc.peerConnection.iceConnectionState);
+    if (down()) setTimeout(() => { if (l === link && down()) { lost(l, 100); } }, 1500);
+    return;
+  }
+  if (link || (isHost && peer && !peer.destroyed && peer.open && !peer.disconnected)) return;
+  failures = 0; connect();
 }
 document.addEventListener("visibilitychange", comeBack);
 addEventListener("pageshow", comeBack);
